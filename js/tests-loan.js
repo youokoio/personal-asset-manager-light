@@ -303,4 +303,33 @@ function registerLoanTests(context) {
       result.nextBalance === 0,
       "利息50,000×1.0%÷12＝41円、返済額50,041円、元金50,000円、返済後残高0円である必要があります。");
   });
+
+  runTest("SL2a：返済日31日は2月末日に補正する",() => {
+    const result = getLoanRepaymentDateForMonth(
+      "2027-02",
+      31
+    );
+    assert(result === "2027-02-28",
+      "返済日31日で2027年2月を指定した場合、2027-02-28になる必要があります。");
+  });
+
+  runTest("SL2a：予測関数は入力履歴を変更しない",() => {
+    const previousSnapshot = {
+      asOfDate:"2026-10-27",
+      balance:20000000,
+      rate:1.25,
+      memo:"保持する架空メモ"
+    };
+    const original = JSON.stringify(previousSnapshot);
+
+    const result = calculateLoanEntryPrediction(
+      previousSnapshot,
+      "2026-11-27",
+      54000
+    );
+
+    assert(result && result.available === true &&
+      JSON.stringify(previousSnapshot) === original,
+      "予測関数の実行後も、入力された前回履歴が変更されていない必要があります。");
+  });
 }
