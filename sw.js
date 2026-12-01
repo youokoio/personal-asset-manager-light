@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pam2-s15c-split-v1";
+const CACHE_NAME = "pam2-sl2a-v1";
 const APP_FILES = [
   "./index.html",
   "./style.css",
@@ -17,6 +17,7 @@ const APP_FILES = [
   "./js/storage.js",
   "./js/calc-fx.js",
   "./js/calc-loan.js",
+  "./js/calc-loan-predict.js",
   "./js/calc-contrib.js",
   "./js/calc-losscut.js",
   "./js/calc-fx-daily.js",
