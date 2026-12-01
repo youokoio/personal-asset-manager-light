@@ -162,4 +162,145 @@ function registerLoanTests(context) {
       original.balance === 20000000,
       "修正ではID・ローンID・recordedAt・createdAt・既存項目を保持し、updatedAtと修正値だけを更新し、元データを変更しない必要があります。");
   });
+
+  runTest("SL2a：標準的な返済入力予測",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:20000000,
+        rate:1.0
+      },
+      "2026-11-27",
+      54000
+    );
+    assert(result && result.available === true &&
+      result.interestAmount === 16666 &&
+      result.principalPaid === 37334 &&
+      result.nextBalance === 19962666 &&
+      result.paymentAmount === 54000 &&
+      result.rate === 1.0,
+      "利息20,000,000×1.0%÷12＝16,666円、元金54,000−16,666＝37,334円、次回残高20,000,000−37,334＝19,962,666円である必要があります。");
+  });
+
+  runTest("SL2a：金利0.98%の返済入力予測",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:30000000,
+        rate:0.98
+      },
+      "2026-11-27",
+      85000
+    );
+    assert(result && result.available === true &&
+      result.interestAmount === 24500 &&
+      result.principalPaid === 60500 &&
+      result.nextBalance === 29939500,
+      "利息30,000,000×0.98%÷12＝24,500円、元金85,000−24,500＝60,500円、次回残高29,939,500円である必要があります。");
+  });
+
+  runTest("SL2a：金利1.25%の返済入力予測",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:20000000,
+        rate:1.25
+      },
+      "2026-11-27",
+      54000
+    );
+    assert(result && result.available === true &&
+      result.interestAmount === 20833 &&
+      result.principalPaid === 33167 &&
+      result.nextBalance === 19966833,
+      "利息20,000,000×1.25%÷12＝20,833円、元金54,000−20,833＝33,167円、次回残高19,966,833円である必要があります。");
+  });
+
+  runTest("SL2a：前回履歴がない場合は予測しない",() => {
+    const result = calculateLoanEntryPrediction(
+      null,
+      "2026-11-27",
+      54000
+    );
+    assert(result && result.available === false &&
+      typeof result.reason === "string",
+      "前回履歴がない場合は予測不可とし、理由を返す必要があります。");
+  });
+
+  runTest("SL2a：前回履歴の翌月以外は予測しない",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-09-27",
+        balance:20000000,
+        rate:1.0
+      },
+      "2026-11-27",
+      54000
+    );
+    assert(result && result.available === false &&
+      typeof result.reason === "string",
+      "前回履歴から2か月後の対象日は予測不可とし、理由を返す必要があります。");
+  });
+
+  runTest("SL2a：毎月返済額が未登録の場合は予測しない",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:20000000,
+        rate:1.0
+      },
+      "2026-11-27",
+      null
+    );
+    assert(result && result.available === false &&
+      typeof result.reason === "string",
+      "毎月返済額が未登録の場合は予測不可とし、理由を返す必要があります。");
+  });
+
+  runTest("SL2a：最終返済額が残高と利息を超える場合は予測しない",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:50000,
+        rate:1.0
+      },
+      "2026-11-27",
+      54000
+    );
+    assert(result && result.available === false &&
+      typeof result.reason === "string",
+      "返済額が残高と利息の合計を超える場合は、最終返済の可能性があるため予測不可とする必要があります。");
+  });
+
+  runTest("SL2a：返済額が利息を下回る場合は予測しない",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:30000000,
+        rate:4.0
+      },
+      "2026-11-27",
+      90000
+    );
+    assert(result && result.available === false &&
+      typeof result.reason === "string",
+      "利息100,000円に対して返済額90,000円の場合、元金返済額が負になるため予測不可とする必要があります。");
+  });
+
+  runTest("SL2a：残高と利息の合計が最終返済額と一致する場合",() => {
+    const result = calculateLoanEntryPrediction(
+      {
+        asOfDate:"2026-10-27",
+        balance:50000,
+        rate:1.0
+      },
+      "2026-11-27",
+      50041
+    );
+    assert(result && result.available === true &&
+      result.interestAmount === 41 &&
+      result.principalPaid === 50000 &&
+      result.nextBalance === 0,
+      "利息50,000×1.0%÷12＝41円、返済額50,041円、元金50,000円、返済後残高0円である必要があります。");
+  });
 }
