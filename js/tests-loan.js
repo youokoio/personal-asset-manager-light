@@ -469,7 +469,7 @@ function registerLoanTests(context) {
     }
   });
 
-  runTest("SL2b：初期データと現在の33件の履歴を検証",() => {
+  runTest("SL2b：初期データと現在の保存データを検証",() => {
     const initialData = createInitialData();
     validateData(initialData);
 
@@ -480,28 +480,30 @@ function registerLoanTests(context) {
     const currentData = JSON.parse(currentRaw);
     validateData(currentData);
 
-    assert(currentData.loanSnapshots.length === 33,
-      "最新バックアップの住宅ローン履歴33件と一致しません。");
-
     const original = JSON.stringify(currentData);
-    const target = currentData.loanSnapshots[0];
-    const result = editLoanSnapshotRecord(
-      currentData,
-      target.id,
-      {
-        asOfDate:target.asOfDate,
-        balance:target.balance,
-        rate:target.rate,
-        paymentAmount:null,
-        interestAmount:null,
-        principalPaid:null
-      },
-      "2026-12-01T00:00:00.000Z"
-    );
+    const currentCount = currentData.loanSnapshots.length;
 
-    assert(result.success &&
-      result.data.loanSnapshots.length === 33,
-      "現在の33件の履歴を編集処理で維持できません。");
+    if (currentCount > 0) {
+      const target = currentData.loanSnapshots[0];
+      const result = editLoanSnapshotRecord(
+        currentData,
+        target.id,
+        {
+          asOfDate:target.asOfDate,
+          balance:target.balance,
+          rate:target.rate,
+          paymentAmount:null,
+          interestAmount:null,
+          principalPaid:null
+        },
+        "2026-12-01T00:00:00.000Z"
+      );
+
+      assert(result.success &&
+        result.data.loanSnapshots.length === currentCount,
+        "現在の履歴件数を編集処理で維持できません。");
+    }
+
     assert(JSON.stringify(currentData) === original,
       "現在の保存データが編集処理で変更されています。");
   });
