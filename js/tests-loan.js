@@ -927,8 +927,13 @@ function registerLoanTests(context) {
     validateData(data);
     const before = JSON.stringify(data.loanSnapshots);
     withLoanCardsForTest(data,null,container => {
-      assert(container.textContent.includes("住宅ローン"),
-        "保存済みデータの住宅ローン画面が描画されていません。");
+      const cards = container.querySelectorAll(".loan-card");
+      assert(cards.length === data.loans.length,
+        "保存済みデータのローンカードがすべて描画されていません。");
+      data.loans.forEach((loan,index) => {
+        assert(cards[index].querySelector("h3").textContent === loan.name,
+          "保存済みデータのローン名が正しく描画されていません。");
+      });
     });
     assert(JSON.stringify(data.loanSnapshots) === before,
       "画面の描画によって保存済み履歴の値が変化しています。");
