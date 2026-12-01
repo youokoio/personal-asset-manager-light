@@ -113,4 +113,53 @@ function registerLoanTests(context) {
       result.principal === 79334,
       "返済額56,000＋50,000＝106,000円、利息16,666＋10,000＝26,666円、元金39,334＋40,000＝79,334円である必要があります。");
   });
+
+  runTest("住宅ローン入力：前回履歴から複数月を予測",() => {
+    const dates = getLoanRepaymentDates(
+      "2026-01-31","2026-03-31",31
+    );
+    const result = calculateLoanForecast(
+      20000000,1.0,56000,dates.length
+    );
+    assert(dates.length === 2 &&
+      dates[0] === "2026-02-28" &&
+      dates[1] === "2026-03-31" &&
+      result && result.months.length === 2 &&
+      result.months[1].interest === 16633 &&
+      result.months[1].principal === 39367 &&
+      result.balance === 19921299,
+      "1回目：利息16,666円・元金39,334円・残高19,960,666円。2回目：利息16,633円・元金39,367円・残高19,921,299円になる必要があります。");
+  });
+
+  runTest("住宅ローン履歴修正：初回記録日時と既存項目を保持",() => {
+    const original = {
+      id:"loan-snapshot-edit",
+      loanId:"loan-a",
+      asOfDate:"2026-01-31",
+      recordedAt:"2026-01-31T00:00:00.000Z",
+      balance:20000000,
+      rate:1.0,
+      createdAt:"2026-01-31T00:00:00.000Z",
+      updatedAt:"2026-01-31T00:00:00.000Z",
+      memo:"保持する架空メモ"
+    };
+    const updated = updateLoanSnapshotRecord(
+      original,
+      "2026-02-28",
+      19950000,
+      1.1,
+      "2026-03-01T00:00:00.000Z"
+    );
+    assert(updated &&
+      updated.id === original.id &&
+      updated.loanId === original.loanId &&
+      updated.recordedAt === original.recordedAt &&
+      updated.createdAt === original.createdAt &&
+      updated.memo === original.memo &&
+      updated.updatedAt === "2026-03-01T00:00:00.000Z" &&
+      updated.balance === 19950000 &&
+      updated.rate === 1.1 &&
+      original.balance === 20000000,
+      "修正ではID・ローンID・recordedAt・createdAt・既存項目を保持し、updatedAtと修正値だけを更新し、元データを変更しない必要があります。");
+  });
 }
