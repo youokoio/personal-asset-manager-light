@@ -15,6 +15,77 @@ function getLatestLoanSnapshot(data,loanId) {
     })[0] || null;
 }
 
+function getPreviousLoanSnapshotForInput(
+  data,
+  loanId,
+  targetDate,
+  excludeSnapshotId = null
+) {
+  if (!data ||
+      !Array.isArray(data.loanSnapshots) ||
+      !isValidLoanDate(targetDate)) {
+    return null;
+  }
+
+  return data.loanSnapshots
+    .filter(item =>
+      item.loanId === loanId &&
+      item.id !== excludeSnapshotId &&
+      isValidLoanDate(item.asOfDate) &&
+      item.asOfDate < targetDate
+    )
+    .sort((a,b) => {
+      if (a.asOfDate !== b.asOfDate) {
+        return b.asOfDate.localeCompare(a.asOfDate);
+      }
+      return String(b.recordedAt || "").localeCompare(
+        String(a.recordedAt || "")
+      );
+    })[0] || null;
+}
+
+function getLoanRepaymentDateForMonth(monthValue,repayDay) {
+  if (typeof monthValue !== "string" ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthValue) ||
+      !Number.isInteger(repayDay) ||
+      repayDay < 1 ||
+      repayDay > 31) {
+    return null;
+  }
+
+  const parts = monthValue.split("-").map(Number);
+  if (parts[0] < 1) return null;
+
+  return formatLoanDateParts(parts[0],parts[1],repayDay);
+}
+
+function updateLoanSnapshotRecord(
+  existing,
+  asOfDate,
+  balance,
+  rate,
+  updatedAt
+) {
+  if (!existing ||
+      !isValidLoanDate(asOfDate) ||
+      !isFiniteMetricValue(balance) ||
+      !isFiniteMetricValue(rate) ||
+      balance < 0 ||
+      rate < 0 ||
+      typeof updatedAt !== "string" ||
+      !updatedAt) {
+    return null;
+  }
+
+  return {
+    ...existing,
+    asOfDate,
+    balance,
+    rate,
+    updatedAt
+  };
+}
+
 function calculateLoanMonthlyBreakdown(
   balance,
   annualRatePct,
