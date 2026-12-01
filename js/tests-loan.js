@@ -1,6 +1,108 @@
 function registerLoanTests(context) {
   const {runTest,assert} = context;
 
+  function makeLoanEditTestData() {
+    const data = createInitialData();
+
+    data.loans.push(
+      {
+        id:"loan-a",
+        name:"架空ローンA",
+        startDate:"2020-01-01",
+        startAmount:20000000,
+        rateType:"変動",
+        finalDueDate:"2055-01-01",
+        repayDay:27,
+        monthlyPayment:54000,
+        reviewDate:"2029-09-27",
+        rule5y:true,
+        rule125:true,
+        memo:""
+      },
+      {
+        id:"loan-b",
+        name:"架空ローンB",
+        startDate:"2020-01-01",
+        startAmount:10000000,
+        rateType:"変動",
+        finalDueDate:"2055-01-01",
+        repayDay:27,
+        monthlyPayment:50000,
+        reviewDate:"2029-09-27",
+        rule5y:true,
+        rule125:true,
+        memo:""
+      }
+    );
+
+    data.loanSnapshots.push(
+      {
+        id:"loan-a-old",
+        loanId:"loan-a",
+        asOfDate:"2026-10-27",
+        recordedAt:"2026-10-27T00:00:00.000Z",
+        balance:20000000,
+        rate:1.0,
+        createdAt:"2026-10-27T00:00:00.000Z",
+        updatedAt:"2026-10-27T00:00:00.000Z"
+      },
+      {
+        id:"loan-a-new",
+        loanId:"loan-a",
+        asOfDate:"2026-11-27",
+        recordedAt:"2026-11-27T00:00:00.000Z",
+        balance:100000,
+        rate:1.0,
+        createdAt:"2026-11-27T00:00:00.000Z",
+        updatedAt:"2026-11-27T00:00:00.000Z"
+      },
+      {
+        id:"loan-b-only",
+        loanId:"loan-b",
+        asOfDate:"2026-11-27",
+        recordedAt:"2026-11-27T00:00:00.000Z",
+        balance:9000000,
+        rate:1.2,
+        createdAt:"2026-11-27T00:00:00.000Z",
+        updatedAt:"2026-11-27T00:00:00.000Z"
+      }
+    );
+
+    return data;
+  }
+
+  function makeFakeLoanEditStorage(initialRaw,failKey = null) {
+    const values = new Map([[STORAGE_KEY,initialRaw]]);
+    const writes = [];
+
+    return {
+      values,
+      writes,
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        writes.push(key);
+        if (key === failKey) {
+          throw new Error("テスト用の保存失敗");
+        }
+        values.set(key,String(value));
+      }
+    };
+  }
+
+  function assertLoanEditThrows(callback,message) {
+    let thrown = false;
+
+    try {
+      callback();
+    } catch (error) {
+      thrown = true;
+    }
+
+    assert(thrown,message);
+  }
+
   runTest("S9 7-5-1：毎月返済の元利内訳",() => {
     const result = calculateLoanMonthlyBreakdown(
       20000000,1.0,56000
@@ -33,7 +135,7 @@ function registerLoanTests(context) {
     assert(months[0].nextBalance === 9960000 &&
       months[1].nextBalance === 9919960 &&
       months[2].nextBalance === 9879879,
-      "3回返済後の残高は9,960,000円・9,919,960円・9,879,879円である必要があります。");
+      "3回返済後の残高は9,960,000円・9,919,960円・9,879,879円になる必要があります。");
   });
 
   runTest("S9 7-5-4：見直し後の新返済額",() => {
@@ -331,5 +433,413 @@ function registerLoanTests(context) {
     assert(result && result.available === true &&
       JSON.stringify(previousSnapshot) === original,
       "予測関数の実行後も、入力された前回履歴が変更されていない必要があります。");
+  });
+
+  runTest("SL2b：任意項目3つは未設定・null・0以上の整数を許可",() => {
+    const absentData = makeLoanEditTestData();
+    validateData(absentData);
+
+    for (const field of [
+      "paymentAmount",
+      "interestAmount",
+      "principalPaid"
+    ]) {
+      const nullData = makeLoanEditTestData();
+      nullData.loanSnapshots[0][field] = null;
+      validateData(nullData);
+
+      const zeroData = makeLoanEditTestData();
+      zeroData.loanSnapshots[0][field] = 0;
+      validateData(zeroData);
+    }
+  });
+
+  runTest("SL2b：任意項目3つの負数・小数・文字列を拒否",() => {
+    for (const field of [
+      "paymentAmount",
+      "interestAmount",
+      "principalPaid"
+    ]) {
+      for (const value of [-1,1.5,"100"]) {
+        const data = makeLoanEditTestData();
+        data.loanSnapshots[0][field] = value;
+        assertLoanEditThrows(() => validateData(data),
+          field + " の不正値を検証で拒否できません。");
+      }
+    }
+  });
+
+  runTest("SL2b：初期データと現在の33件の履歴を検証",() => {
+    const initialData = createInitialData();
+    validateData(initialData);
+
+    const currentRaw = localStorage.getItem(STORAGE_KEY);
+    assert(currentRaw !== null,
+      "現在の保存データがありません。");
+
+    const currentData = JSON.parse(currentRaw);
+    validateData(currentData);
+
+    assert(currentData.loanSnapshots.length === 33,
+      "最新バックアップの住宅ローン履歴33件と一致しません。");
+
+    const original = JSON.stringify(currentData);
+    const target = currentData.loanSnapshots[0];
+    const result = editLoanSnapshotRecord(
+      currentData,
+      target.id,
+      {
+        asOfDate:target.asOfDate,
+        balance:target.balance,
+        rate:target.rate,
+        paymentAmount:null,
+        interestAmount:null,
+        principalPaid:null
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+
+    assert(result.success &&
+      result.data.loanSnapshots.length === 33,
+      "現在の33件の履歴を編集処理で維持できません。");
+    assert(JSON.stringify(currentData) === original,
+      "現在の保存データが編集処理で変更されています。");
+  });
+
+  runTest("SL2b：履歴編集は対象1件だけを変更し、入力データを保持",() => {
+    const data = makeLoanEditTestData();
+    const original = JSON.stringify(data);
+    const target = data.loanSnapshots.find(item =>
+      item.id === "loan-a-new"
+    );
+
+    const result = editLoanSnapshotRecord(
+      data,
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:19962666,
+        rate:1.0,
+        paymentAmount:54000,
+        interestAmount:16666,
+        principalPaid:37334
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+
+    assert(result.success,
+      "正しい履歴編集が失敗しました。");
+    assert(result.data.loanSnapshots.filter(item =>
+      item.loanId === "loan-a"
+    ).length === 2,
+      "編集後のローンAの履歴件数が2件ではありません。");
+
+    const updated = result.data.loanSnapshots.find(item =>
+      item.id === "loan-a-new"
+    );
+    const earlier = result.data.loanSnapshots.find(item =>
+      item.id === "loan-a-old"
+    );
+
+    assert(updated.id === target.id &&
+      updated.loanId === target.loanId &&
+      updated.recordedAt === target.recordedAt &&
+      updated.updatedAt === "2026-12-01T00:00:00.000Z" &&
+      updated.balance === 19962666 &&
+      updated.rate === 1.0 &&
+      updated.paymentAmount === 54000 &&
+      updated.interestAmount === 16666 &&
+      updated.principalPaid === 37334,
+      "対象履歴の更新値または保持項目が正しくありません。");
+    assert(earlier.balance === 20000000 &&
+      earlier.asOfDate === "2026-10-27",
+      "対象外の過去履歴が変更されています。");
+    assert(JSON.stringify(data) === original,
+      "編集関数が入力データを変更しています。");
+  });
+
+  runTest("SL2b：日付変更時の衝突を拒否し、日付不変の編集は許可",() => {
+    const data = makeLoanEditTestData();
+    const original = JSON.stringify(data);
+
+    const collision = editLoanSnapshotRecord(
+      data,
+      "loan-a-new",
+      {
+        asOfDate:"2026-10-27",
+        balance:19962666,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+
+    assert(!collision.success,
+      "同じローン・同じ日付への変更が拒否されません。");
+    assert(JSON.stringify(data) === original,
+      "日付衝突エラー時に入力データが変更されています。");
+
+    const duplicateData = makeLoanEditTestData();
+    duplicateData.loanSnapshots.push({
+      ...duplicateData.loanSnapshots[1],
+      id:"loan-a-duplicate",
+      recordedAt:"2026-11-27T01:00:00.000Z"
+    });
+
+    const sameDate = editLoanSnapshotRecord(
+      duplicateData,
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:99999,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+
+    assert(sameDate.success &&
+      sameDate.data.loanSnapshots.find(item =>
+        item.id === "loan-a-new"
+      ).balance === 99999,
+      "日付を変えない編集が、既存の同日重複によって拒否されています。");
+  });
+
+  runTest("SL2b：不正な残高・日付・金利を編集時に拒否",() => {
+    const invalidValues = [
+      {balance:-1},
+      {balance:1.5},
+      {asOfDate:"2026-02-30"},
+      {rate:"1.0"}
+    ];
+
+    for (const invalid of invalidValues) {
+      const data = makeLoanEditTestData();
+      const original = JSON.stringify(data);
+      const result = editLoanSnapshotRecord(
+        data,
+        "loan-a-new",
+        {
+          asOfDate:"2026-11-27",
+          balance:100000,
+          rate:1.0,
+          ...invalid
+        },
+        "2026-12-01T00:00:00.000Z"
+      );
+
+      assert(!result.success,
+        "不正な編集値が拒否されません。");
+      assert(JSON.stringify(data) === original,
+        "不正な編集値で入力データが変更されています。");
+    }
+  });
+
+  runTest("SL2b：土地・建物の履歴は編集・削除で独立",() => {
+    const data = makeLoanEditTestData();
+    const buildingBefore = JSON.stringify(
+      data.loanSnapshots.filter(item => item.loanId === "loan-b")
+    );
+
+    const edited = editLoanSnapshotRecord(
+      data,
+      "loan-a-old",
+      {
+        asOfDate:"2026-10-27",
+        balance:19990000,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+
+    assert(edited.success,
+      "土地側の履歴編集に失敗しました。");
+    assert(JSON.stringify(
+      edited.data.loanSnapshots.filter(item => item.loanId === "loan-b")
+    ) === buildingBefore,
+      "土地側の編集で建物側の履歴が変わっています。");
+
+    const deleted = deleteLoanSnapshotRecord(
+      edited.data,
+      "loan-a-new"
+    );
+
+    assert(deleted.success,
+      "土地側の履歴削除に失敗しました。");
+    assert(JSON.stringify(
+      deleted.data.loanSnapshots.filter(item => item.loanId === "loan-b")
+    ) === buildingBefore,
+      "土地側の削除で建物側の履歴が変わっています。");
+  });
+
+  runTest("SL2b：履歴削除は対象1件だけで、存在しないIDはエラー",() => {
+    const data = makeLoanEditTestData();
+    const originalCount = data.loanSnapshots.length;
+
+    const deleted = deleteLoanSnapshotRecord(data,"loan-a-old");
+
+    assert(deleted.success &&
+      deleted.data.loanSnapshots.length === originalCount - 1 &&
+      !deleted.data.loanSnapshots.some(item => item.id === "loan-a-old"),
+      "対象の履歴1件だけを削除できていません。");
+    assert(data.loanSnapshots.length === originalCount,
+      "削除関数が入力データを変更しています。");
+
+    const missing = deleteLoanSnapshotRecord(data,"missing-snapshot");
+    assert(!missing.success,
+      "存在しない履歴IDの削除がエラーになりません。");
+
+    const last = deleteLoanSnapshotRecord(
+      {
+        ...data,
+        loanSnapshots:[data.loanSnapshots[0]]
+      },
+      data.loanSnapshots[0].id
+    );
+
+    assert(last.success &&
+      last.data.loanSnapshots.length === 0 &&
+      getLatestLoanSnapshot(last.data,data.loanSnapshots[0].loanId) === null,
+      "全件削除後に最新履歴が「なし」になりません。");
+  });
+
+  runTest("SL2b：編集・削除で他のコレクションと設定を変更しない",() => {
+    const data = makeLoanEditTestData();
+    const before = JSON.stringify({
+      snapshots:data.snapshots,
+      holdings:data.holdings,
+      fxPositions:data.fxPositions,
+      cashflowRules:data.cashflowRules,
+      cashflowRecords:data.cashflowRecords,
+      settings:data.settings
+    });
+
+    const edited = editLoanSnapshotRecord(
+      data,
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:19962666,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z"
+    );
+    const deleted = deleteLoanSnapshotRecord(
+      edited.data,
+      "loan-a-old"
+    );
+
+    const after = JSON.stringify({
+      snapshots:deleted.data.snapshots,
+      holdings:deleted.data.holdings,
+      fxPositions:deleted.data.fxPositions,
+      cashflowRules:deleted.data.cashflowRules,
+      cashflowRecords:deleted.data.cashflowRecords,
+      settings:deleted.data.settings
+    });
+
+    assert(edited.success && deleted.success && before === after,
+      "住宅ローン履歴の編集・削除で対象外データが変化しています。");
+  });
+
+  runTest("SL2b：バックアップ保存失敗時は本体を書き換えない",() => {
+    const raw = JSON.stringify(makeLoanEditTestData());
+    const storage = makeFakeLoanEditStorage(
+      raw,
+      LOAN_SNAPSHOT_BACKUP_KEY
+    );
+
+    const result = saveLoanSnapshotEdit(
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:19962666,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z",
+      storage
+    );
+
+    assert(!result.success,
+      "バックアップ保存失敗がエラーとして返されません。");
+    assert(storage.getItem(STORAGE_KEY) === raw,
+      "バックアップ失敗時に本体データが変わっています。");
+    assert(storage.writes.filter(key =>
+      key === STORAGE_KEY
+    ).length === 0,
+      "バックアップ失敗後に本体へ書き込みました。");
+  });
+
+  runTest("SL2b：本体保存失敗時は元データを保持",() => {
+    const raw = JSON.stringify(makeLoanEditTestData());
+    const storage = makeFakeLoanEditStorage(raw,STORAGE_KEY);
+
+    const result = saveLoanSnapshotEdit(
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:19962666,
+        rate:1.0
+      },
+      "2026-12-01T00:00:00.000Z",
+      storage
+    );
+
+    assert(!result.success,
+      "本体保存失敗がエラーとして返されません。");
+    assert(storage.getItem(STORAGE_KEY) === raw,
+      "本体保存失敗時に元データが変わっています。");
+    assert(storage.getItem(LOAN_SNAPSHOT_BACKUP_KEY) === raw,
+      "本体保存失敗時にバックアップが残っていません。");
+  });
+
+  runTest("SL2b：成功時は旧データをバックアップし本体へ1回保存",() => {
+    const raw = JSON.stringify(makeLoanEditTestData());
+    const storage = makeFakeLoanEditStorage(raw);
+
+    const result = saveLoanSnapshotEdit(
+      "loan-a-new",
+      {
+        asOfDate:"2026-11-27",
+        balance:19962666,
+        rate:1.0,
+        paymentAmount:54000,
+        interestAmount:16666,
+        principalPaid:37334
+      },
+      "2026-12-01T00:00:00.000Z",
+      storage
+    );
+
+    assert(result.success,
+      "正しい履歴編集の保存に失敗しました。");
+    assert(storage.getItem(LOAN_SNAPSHOT_BACKUP_KEY) === raw,
+      "保存前のデータがpam2_pre_loanに保存されていません。");
+    assert(storage.writes[0] === LOAN_SNAPSHOT_BACKUP_KEY &&
+      storage.writes.filter(key => key === STORAGE_KEY).length === 1,
+      "バックアップ後の本体書き込みが1回ではありません。");
+    assert(JSON.parse(storage.getItem(STORAGE_KEY))
+      .loanSnapshots.find(item => item.id === "loan-a-new")
+      .balance === 19962666,
+      "本体データに編集内容が保存されていません。");
+  });
+
+  runTest("SL2b：削除保存もバックアップ後に本体へ1回保存",() => {
+    const raw = JSON.stringify(makeLoanEditTestData());
+    const storage = makeFakeLoanEditStorage(raw);
+
+    const result = saveLoanSnapshotDelete(
+      "loan-a-old",
+      storage
+    );
+
+    assert(result.success,
+      "住宅ローン履歴の削除保存に失敗しました。");
+    assert(storage.getItem(LOAN_SNAPSHOT_BACKUP_KEY) === raw,
+      "削除前のデータがpam2_pre_loanに保存されていません。");
+    assert(storage.writes[0] === LOAN_SNAPSHOT_BACKUP_KEY &&
+      storage.writes.filter(key => key === STORAGE_KEY).length === 1,
+      "削除保存時の本体書き込みが1回ではありません。");
+    assert(!JSON.parse(storage.getItem(STORAGE_KEY))
+      .loanSnapshots.some(item => item.id === "loan-a-old"),
+      "削除対象の履歴が本体データに残っています。");
   });
 }
