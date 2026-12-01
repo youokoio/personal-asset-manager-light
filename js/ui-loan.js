@@ -4,6 +4,7 @@
 
 let loanEditingId = null;
 let loanSnapshotTargetId = null;
+let loanSnapshotEditingId = null;
 
 function makeLoanDateField(labelText,name,value,required = true) {
   const wrapper = el("div","field");
@@ -197,41 +198,134 @@ function createLoanSnapshotEditor(loan) {
   return form;
 }
 
+function createLoanSnapshotEditForm(snapshot) {
+  const form = el("form","card loan-history-edit-form");
+  form.dataset.loanSnapshotEditForm = "true";
+  form.dataset.snapshotId = snapshot.id;
+  form.appendChild(heading("履歴を編集"));
+  const fields = [
+    ["対象日","asOfDate",snapshot.asOfDate,true],
+    ["残高（円）","balance",snapshot.balance,true],
+    ["適用金利（年率・%）","rate",snapshot.rate,true],
+    ["返済額（円）","paymentAmount",snapshot.paymentAmount ?? "",false],
+    ["利息額（円）","interestAmount",snapshot.interestAmount ?? "",false],
+    ["元本返済額（円）","principalPaid",snapshot.principalPaid ?? "",false]
+  ];
+  for (const [label,name,value,required] of fields) {
+    form.appendChild(name === "asOfDate"
+      ? makeLoanDateField(label,name,value,required)
+      : makeLoanNumberField(label,name,value,{required}));
+  }
+  const actions = el("div","form-actions");
+  const saveButton = makeButton("変更を保存","loan-history-save","primary");
+  saveButton.type = "submit";
+  const cancelButton = makeButton("キャンセル","loan-history-cancel","secondary");
+  cancelButton.addEventListener("click",cancelLoanSnapshotEdit);
+  actions.append(saveButton,cancelButton);
+  form.appendChild(actions);
+  form.addEventListener("submit",event => {
+    event.preventDefault();
+    saveLoanSnapshotEditFromForm(form);
+  });
+  return form;
+}
+
+function showLoanHistoryFormError(form,message) {
+  const previous = form.querySelector("[data-loan-history-error]");
+  if (previous) previous.remove();
+  const error = el("div","error",message);
+  error.dataset.loanHistoryError = "true";
+  form.prepend(error);
+}
+
+function saveLoanSnapshotEditFromForm(form) {
+  const values = new FormData(form);
+  const newValues = {};
+  for (const field of ["balance","rate","paymentAmount","interestAmount","principalPaid"]) {
+    newValues[field] = toNumberOrNull(values.get(field));
+  }
+  newValues.asOfDate = values.get("asOfDate");
+  const result = saveLoanSnapshotEdit(form.dataset.snapshotId,newValues,new Date().toISOString());
+  if (!result.success) {
+    showLoanHistoryFormError(form,result.error || "住宅ローン履歴を保存できませんでした。");
+    return;
+  }
+  appData = result.data;
+  loanSnapshotEditingId = null;
+  showMessage("住宅ローン履歴を更新しました。");
+  renderLoanScreen();
+}
+
+function startEditLoanSnapshot(snapshotId) {
+  if (!appData.loanSnapshots.some(item => item.id === snapshotId)) return;
+  loanSnapshotEditingId = snapshotId;
+  showMessage("");
+  renderLoanScreen();
+}
+
+function cancelLoanSnapshotEdit() {
+  loanSnapshotEditingId = null;
+  showMessage("");
+  renderLoanScreen();
+}
+
+function deleteLoanSnapshotFromHistory(snapshot) {
+  const confirmed = window.confirm([
+    "次の住宅ローン履歴を削除しますか？",
+    "日付：" + formatDateWithWeekday(snapshot.asOfDate),
+    "残高：" + formatYen(snapshot.balance),
+    "金利：" + snapshot.rate + "%"
+  ].join("\n"));
+  if (!confirmed) return;
+  const result = saveLoanSnapshotDelete(snapshot.id);
+  if (!result.success) {
+    showMessage(result.error || "住宅ローン履歴を削除できませんでした。",true);
+    renderLoanScreen();
+    return;
+  }
+  appData = result.data;
+  loanSnapshotEditingId = null;
+  showMessage("住宅ローン履歴を削除しました。");
+  renderLoanScreen();
+}
+
 function createLoanHistory(loan) {
   const snapshots = getLoanSnapshots(loan.id);
   const section = el("section","loan-history");
-
   section.appendChild(el("h4","","残高・金利の履歴"));
-
   if (snapshots.length === 0) {
     section.appendChild(el("div","empty","履歴はまだありません。"));
     return section;
   }
-
   for (const snapshot of snapshots) {
     const row = el("div","loan-history-row");
-    const date = el(
-      "div",
-      "loan-history-date",
-      formatDateWithWeekday(snapshot.asOfDate)
-    );
+    row.dataset.snapshotId = snapshot.id;
+    const content = el("div","loan-history-row-content");
+    content.appendChild(el("div","loan-history-date",formatDateWithWeekday(snapshot.asOfDate)));
     const values = el("div","loan-history-values");
-
-    values.appendChild(el(
-      "div",
-      "",
-      "残高：" + formatYen(snapshot.balance)
-    ));
-    values.appendChild(el(
-      "div",
-      "",
-      "金利：" + snapshot.rate + "%"
-    ));
-
-    row.append(date,values);
+    values.append(
+      el("span","","残高：" + formatYen(snapshot.balance)),
+      el("span","","金利：" + snapshot.rate + "%")
+    );
+    for (const [field,label] of [["paymentAmount","返済額"],["interestAmount","利息額"],["principalPaid","元本返済額"]]) {
+      const value = snapshot[field];
+      if (value !== null && value !== undefined) {
+        values.appendChild(el("span","loan-history-optional",label + "：" + formatYen(value)));
+      }
+    }
+    content.appendChild(values);
+    const actions = el("div","loan-history-row-actions");
+    const editButton = makeButton("編集","loan-history-edit","secondary small");
+    editButton.addEventListener("click",() => startEditLoanSnapshot(snapshot.id));
+    const deleteButton = makeButton("削除","loan-history-delete","secondary small");
+    deleteButton.addEventListener("click",() => deleteLoanSnapshotFromHistory(snapshot));
+    actions.append(editButton,deleteButton);
+    row.append(content,actions);
     section.appendChild(row);
+    if (loanSnapshotEditingId === snapshot.id) {
+      section.appendChild(createLoanSnapshotEditForm(snapshot));
+    }
   }
-
   return section;
 }
 
