@@ -938,4 +938,123 @@ function registerLoanTests(context) {
     assert(JSON.stringify(data.loanSnapshots) === before,
       "画面の描画によって保存済み履歴の値が変化しています。");
   });
+
+
+  function withLoanSnapshotFormForTest(data,callback) {
+    const previousData = appData;
+    try {
+      appData = data;
+      callback(createLoanSnapshotEditor(data.loans[0]));
+    } finally {
+      appData = previousData;
+    }
+  }
+
+  runTest("SL2d：対象月から返済日と予測値を表示する",() => {
+    const data = makeLoanEditTestData();
+    data.loanSnapshots = data.loanSnapshots.filter(item =>
+      item.id !== "loan-a-new"
+    );
+    const before = JSON.stringify(data.loanSnapshots);
+
+    withLoanSnapshotFormForTest(data,form => {
+      const month = form.elements.namedItem("targetMonth");
+      const date = form.elements.namedItem("asOfDate");
+      assert(month && month.type === "month",
+        "対象月の月選択欄が表示されていません。");
+      assert(date && date.readOnly === true,
+        "自動設定する返済日が読み取り専用になっていません。");
+
+      month.value = "2026-11";
+      month.dispatchEvent(new Event("change"));
+
+      assert(date.value === "2026-11-27",
+        "対象月2026-11・返済日27日から2026-11-27を設定する必要があります。");
+      assert(form.elements.namedItem("balance").value === "19962666" &&
+        form.elements.namedItem("rate").value === "1" &&
+        form.elements.namedItem("paymentAmount").value === "54000" &&
+        form.elements.namedItem("interestAmount").value === "16666" &&
+        form.elements.namedItem("principalPaid").value === "37334",
+        "利息16,666円・元本37,334円・返済後残高19,962,666円を表示する必要があります。");
+      assert(form.textContent.includes("予測："),
+        "予測値に「予測」と表示する必要があります。");
+      assert(form.textContent.includes("前回残高：¥20,000,000"),
+        "前回残高20,000,000円を表示する必要があります。");
+      assert(Array.from(form.querySelectorAll("button")).some(button =>
+        button.textContent === "反映"
+      ),"「反映」ボタンが表示されていません。");
+
+      form.elements.namedItem("paymentAmount").value = "55000";
+      assert(form.elements.namedItem("paymentAmount").value === "55000",
+        "予測値を実績に合わせて修正できません。");
+    });
+
+    assert(JSON.stringify(data.loanSnapshots) === before,
+      "予測表示や入力値の修正だけで保存済み履歴が変化しています。");
+  });
+
+  runTest("SL2d：前回履歴がない場合は予測せず残高を「—」とする",() => {
+    const data = makeLoanEditTestData();
+    data.loanSnapshots = data.loanSnapshots.filter(item =>
+      item.loanId !== "loan-a"
+    );
+    const before = JSON.stringify(data.loanSnapshots);
+
+    withLoanSnapshotFormForTest(data,form => {
+      const month = form.elements.namedItem("targetMonth");
+      month.value = "2026-11";
+      month.dispatchEvent(new Event("change"));
+
+      assert(form.elements.namedItem("asOfDate").value === "2026-11-27",
+        "予測できない場合も対象月から返済日を設定する必要があります。");
+      assert(form.textContent.includes("前回残高：—"),
+        "前回履歴がない場合に残高を「—」と表示する必要があります。");
+      assert(form.textContent.includes("前回の履歴がありません。"),
+        "予測できない理由を表示する必要があります。");
+      assert(form.elements.namedItem("balance").value === "" &&
+        form.elements.namedItem("rate").value === "" &&
+        form.elements.namedItem("paymentAmount").value === "",
+        "前回履歴がない場合、予測値を0円などで補完してはいけません。");
+    });
+
+    assert(JSON.stringify(data.loanSnapshots) === before,
+      "履歴がない場合の予測表示で保存済みデータが変化しています。");
+  });
+
+  runTest("SL2d：前回履歴の翌月以外は予測せず手入力にする",() => {
+    const data = makeLoanEditTestData();
+    data.loanSnapshots = data.loanSnapshots.filter(item =>
+      item.id !== "loan-a-new"
+    );
+    const before = JSON.stringify(data.loanSnapshots);
+
+    withLoanSnapshotFormForTest(data,form => {
+      const month = form.elements.namedItem("targetMonth");
+      month.value = "2026-12";
+      month.dispatchEvent(new Event("change"));
+
+      assert(form.elements.namedItem("asOfDate").value === "2026-12-27",
+        "対象月から返済日を自動設定する必要があります。");
+      assert(form.textContent.includes("対象月が前回履歴の翌月ではありません。"),
+        "前回履歴の翌月以外では予測不可の理由を表示する必要があります。");
+      assert(form.elements.namedItem("balance").value === "" &&
+        form.elements.namedItem("rate").value === "",
+        "前回履歴の翌月以外では予測値を入力してはいけません。");
+    });
+
+    assert(JSON.stringify(data.loanSnapshots) === before,
+      "予測不可の場合に保存済み履歴が変化しています。");
+  });
+
+  runTest("SL2d：返済日31日の2月は月末日に補正する",() => {
+    const data = makeLoanEditTestData();
+    data.loans[0].repayDay = 31;
+    withLoanSnapshotFormForTest(data,form => {
+      const month = form.elements.namedItem("targetMonth");
+      month.value = "2027-02";
+      month.dispatchEvent(new Event("change"));
+      assert(form.elements.namedItem("asOfDate").value === "2027-02-28",
+        "返済日31日・対象月2027-02では2027-02-28に補正する必要があります。");
+    });
+  });
 }
