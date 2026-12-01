@@ -260,7 +260,7 @@ function validateData(data) {
     );
 
     if (!account || account.type !== "fx") {
-      throw new Error("FX建玉の口座参照先がありません。");
+      throw new Error("FX建玉の口座参照先が正しくありません。");
     }
 
     if (position.status === "保有中") {
@@ -352,7 +352,7 @@ function validateData(data) {
     );
 
     if (!account || account.type !== "fx") {
-      throw new Error("FXスワップ履歴の口座参照先がありません。");
+      throw new Error("FXスワップ履歴の口座参照先が正しくありません。");
     }
 
     if (Object.prototype.hasOwnProperty.call(ledger,"total")) {
