@@ -159,42 +159,66 @@ function createLoanSnapshotEditor(loan) {
   const form = el("form","card loan-snapshot-form");
   form.dataset.loanSnapshotForm = "true";
   form.dataset.loanId = loan.id;
-
   form.appendChild(heading(loan.name + "：残高・金利の登録"));
 
-  form.appendChild(makeLoanDateField(
-    "対象日",
-    "asOfDate",
-    localDateString()
-  ));
+  const monthWrapper = el("div","field");
+  const monthLabel = el("label","","対象月");
+  const monthInput = document.createElement("input");
+  monthInput.type = "month";
+  monthInput.name = "targetMonth";
+  monthInput.id = "loan-field-targetMonth";
+  monthLabel.htmlFor = monthInput.id;
+  monthWrapper.append(monthLabel,monthInput);
+  form.appendChild(monthWrapper);
 
-  form.appendChild(makeLoanNumberField(
-    "現在残高（円）",
-    "balance",
-    "",
-    {required:true}
-  ));
+  const dateWrapper = makeLoanDateField("返済日","asOfDate","",true);
+  const dateInput = dateWrapper.querySelector("input");
+  dateInput.readOnly = true;
+  form.appendChild(dateWrapper);
 
-  form.appendChild(makeLoanNumberField(
-    "適用金利（年率・%）",
-    "rate",
-    "",
-    {required:true}
-  ));
+  const previousText = el("div","help","前回残高：—");
+  const predictionText = el("div","help","対象月を選択してください。");
+  predictionText.dataset.loanPredictionMessage = "true";
+  form.append(previousText,predictionText);
+
+  form.appendChild(makeLoanNumberField("返済後残高（円）","balance","",{required:true}));
+  form.appendChild(makeLoanNumberField("適用金利（年率・%）","rate","",{required:true}));
+  form.appendChild(makeLoanNumberField("返済額（円）","paymentAmount",""));
+  form.appendChild(makeLoanNumberField("利息額（円）","interestAmount",""));
+  form.appendChild(makeLoanNumberField("元本返済額（円）","principalPaid",""));
+  form.appendChild(el("div","help","予測値は目安です。金融機関の実績と照合し、必要に応じて修正してください。未入力の金額項目は空欄のまま保存されます。"));
+
+  monthInput.addEventListener("change",() => {
+    const targetDate = getLoanRepaymentDateForMonth(monthInput.value,loan.repayDay);
+    dateInput.value = targetDate || "";
+    for (const name of ["balance","rate","paymentAmount","interestAmount","principalPaid"]) {
+      form.elements.namedItem(name).value = "";
+    }
+    const previous = targetDate
+      ? getPreviousLoanSnapshotForInput(appData,loan.id,targetDate)
+      : null;
+    previousText.textContent = previous
+      ? "前回残高：" + formatYen(previous.balance) + "／前回金利：" + previous.rate + "%"
+      : "前回残高：—";
+    const result = calculateLoanEntryPrediction(previous,targetDate,loan.monthlyPayment);
+    if (!result.available) {
+      predictionText.textContent = targetDate
+        ? result.reason
+        : "返済日を設定できません。ローン情報の返済日を確認してください。";
+      return;
+    }
+    form.elements.namedItem("balance").value = String(result.nextBalance);
+    form.elements.namedItem("rate").value = String(result.rate);
+    form.elements.namedItem("paymentAmount").value = String(result.paymentAmount);
+    form.elements.namedItem("interestAmount").value = String(result.interestAmount);
+    form.elements.namedItem("principalPaid").value = String(result.principalPaid);
+    predictionText.textContent = "予測：前回残高・金利・登録済み返済額から計算しました。実績と照合してください。";
+  });
 
   const actions = el("div","form-actions");
-  actions.appendChild(makeButton(
-    "履歴を保存",
-    "loan-snapshot-save",
-    "primary"
-  ));
-  actions.appendChild(makeButton(
-    "キャンセル",
-    "loan-snapshot-cancel",
-    "secondary"
-  ));
+  actions.appendChild(makeButton("反映","loan-snapshot-save","primary"));
+  actions.appendChild(makeButton("キャンセル","loan-snapshot-cancel","secondary"));
   form.appendChild(actions);
-
   return form;
 }
 
@@ -574,10 +598,16 @@ function saveLoanSnapshotFromForm() {
   const asOfDate = values.get("asOfDate");
   const balance = toNumberOrNull(values.get("balance"));
   const rate = toNumberOrNull(values.get("rate"));
+  const paymentAmount = toNumberOrNull(values.get("paymentAmount"));
+  const interestAmount = toNumberOrNull(values.get("interestAmount"));
+  const principalPaid = toNumberOrNull(values.get("principalPaid"));
+  const amounts = [paymentAmount,interestAmount,principalPaid];
 
   if (!asOfDate || balance === null || balance < 0 ||
-      rate === null || rate < 0) {
-    throw new Error("対象日・残高・金利を確認してください。");
+      rate === null || rate < 0 ||
+      amounts.some(value => value !== null &&
+        (!Number.isInteger(value) || value < 0))) {
+    throw new Error("返済日・残高・金利・返済内容を確認してください。金額は0以上の整数で入力してください。");
   }
 
   const now = new Date().toISOString();
@@ -588,6 +618,9 @@ function saveLoanSnapshotFromForm() {
     recordedAt:now,
     balance,
     rate,
+    paymentAmount,
+    interestAmount,
+    principalPaid,
     createdAt:now,
     updatedAt:now
   };
