@@ -260,7 +260,7 @@ function validateData(data) {
     );
 
     if (!account || account.type !== "fx") {
-      throw new Error("FX建玉の口座参照先が正しくありません。");
+      throw new Error("FX建玉の口座参照先がありません。");
     }
 
     if (position.status === "保有中") {
@@ -352,7 +352,7 @@ function validateData(data) {
     );
 
     if (!account || account.type !== "fx") {
-      throw new Error("FXスワップ履歴の口座参照先が正しくありません。");
+      throw new Error("FXスワップ履歴の口座参照先がありません。");
     }
 
     if (Object.prototype.hasOwnProperty.call(ledger,"total")) {
@@ -456,6 +456,19 @@ function validateData(data) {
         !Number.isFinite(snapshot.rate) ||
         snapshot.rate < 0) {
       throw new Error("住宅ローン履歴データに不正な項目があります。");
+    }
+
+    for (const field of [
+      "paymentAmount",
+      "interestAmount",
+      "principalPaid"
+    ]) {
+      const value = snapshot[field];
+      if (value !== null &&
+          value !== undefined &&
+          (!Number.isInteger(value) || value < 0)) {
+        throw new Error("住宅ローン履歴の " + field + " が正しくありません。");
+      }
     }
 
     if (loanSnapshotIds.has(snapshot.id)) {
