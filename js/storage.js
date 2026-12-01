@@ -2,6 +2,8 @@
 
 /* ---------- データ保存 ---------- */
 
+const LOAN_SNAPSHOT_BACKUP_KEY = "pam2_pre_loan";
+
 function createDefaultFieldLabels(account) {
   const defaults = DEFAULT_FX_FIELD_LABELS[account.name];
   return defaults
@@ -196,6 +198,26 @@ function saveStockTrackingData(kind,updateData,storage = localStorage) {
   return nextData;
 }
 
+function saveDataWithBackup(backupKey,updateData,storage = localStorage) {
+  if (typeof updateData !== "function") {
+    throw new Error("データの保存指定が正しくありません。");
+  }
+
+  const currentRaw = storage.getItem(STORAGE_KEY);
+  if (currentRaw === null) {
+    throw new Error("保存データがありません。");
+  }
+
+  const nextData = JSON.parse(currentRaw);
+
+  storage.setItem(backupKey,currentRaw);
+  updateData(nextData);
+  validateData(nextData);
+  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+
+  return nextData;
+}
+
 /*
  * 収支データの共通保存。
  * 既存データを pam2_pre_cashflow に複製してから、
@@ -206,17 +228,60 @@ function saveCashflowData(updateData,storage = localStorage) {
     throw new Error("収支データの保存指定が正しくありません。");
   }
 
-  const currentRaw = storage.getItem(STORAGE_KEY);
-  if (currentRaw === null) {
-    throw new Error("保存データがありません。");
+  return saveDataWithBackup(
+    "pam2_pre_cashflow",
+    updateData,
+    storage
+  );
+}
+
+function saveLoanSnapshotData(updateData,storage = localStorage) {
+  try {
+    const data = saveDataWithBackup(
+      LOAN_SNAPSHOT_BACKUP_KEY,
+      updateData,
+      storage
+    );
+
+    return {
+      success:true,
+      data
+    };
+  } catch (error) {
+    return {
+      success:false,
+      error:error && error.message
+        ? error.message
+        : "住宅ローン履歴を保存できませんでした。"
+    };
   }
+}
 
-  const nextData = JSON.parse(currentRaw);
+function saveLoanSnapshotEdit(snapshotId,newValues,now,storage = localStorage) {
+  return saveLoanSnapshotData(data => {
+    const result = editLoanSnapshotRecord(
+      data,
+      snapshotId,
+      newValues,
+      now
+    );
 
-  storage.setItem("pam2_pre_cashflow",currentRaw);
-  updateData(nextData);
-  validateData(nextData);
-  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+    if (!result.success) {
+      throw new Error(result.error);
+    }
 
-  return nextData;
+    data.loanSnapshots = result.data.loanSnapshots;
+  },storage);
+}
+
+function saveLoanSnapshotDelete(snapshotId,storage = localStorage) {
+  return saveLoanSnapshotData(data => {
+    const result = deleteLoanSnapshotRecord(data,snapshotId);
+
+    if (!result.success) {
+      throw new Error(result.error);
+    }
+
+    data.loanSnapshots = result.data.loanSnapshots;
+  },storage);
 }
