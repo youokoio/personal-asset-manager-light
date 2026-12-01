@@ -2,8 +2,8 @@
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "S15c-split-v1";
-const SPEC_VERSION = "v1.28";
+const APP_VERSION = "SL2a-v1";
+const SPEC_VERSION = "v1.29";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 5;
 
