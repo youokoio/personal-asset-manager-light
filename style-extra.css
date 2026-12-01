@@ -156,7 +156,7 @@
 }
 
 
-/* ---------- S13e 売却・利確の確認 ---------- */
+ /* ---------- S13e 売却・利確の確認 ---------- */
 .salecheck-section {
   margin-top:13px;
 }
@@ -397,5 +397,70 @@
 @media (min-width:600px) {
   .chart-series-matrix-fields {
     grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+
+/* ---------- SL2c 住宅ローン履歴編集 ---------- */
+.loan-history-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  padding:10px 0;
+  border-bottom:1px solid var(--border);
+  min-width:0;
+}
+.loan-history-row-content {
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+.loan-history-date {
+  font-size:13px;
+  font-weight:700;
+}
+.loan-history-values {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  min-width:0;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.loan-history-values span {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.loan-history-optional {
+  opacity:.75;
+}
+.loan-history-row-actions {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.loan-history-edit-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:10px 0 14px;
+  min-width:0;
+}
+.loan-history-edit-form h2,
+.loan-history-edit-form .form-actions {
+  grid-column:1 / -1;
+}
+.loan-history-edit-form .field {
+  min-width:0;
+}
+@media (max-width:370px) {
+  .loan-history-row {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .loan-history-row-actions {
+    flex-direction:row;
+  }
+  .loan-history-edit-form {
+    grid-template-columns:minmax(0,1fr);
   }
 }
