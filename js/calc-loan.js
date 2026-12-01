@@ -86,6 +86,160 @@ function updateLoanSnapshotRecord(
   };
 }
 
+function editLoanSnapshotRecord(data,snapshotId,newValues,now) {
+  if (!data ||
+      typeof data !== "object" ||
+      !Array.isArray(data.loanSnapshots)) {
+    return {
+      success:false,
+      error:"住宅ローン履歴データが正しくありません。"
+    };
+  }
+
+  const targetIndex = data.loanSnapshots.findIndex(item =>
+    item && item.id === snapshotId
+  );
+
+  if (targetIndex < 0) {
+    return {
+      success:false,
+      error:"編集する住宅ローン履歴が見つかりません。"
+    };
+  }
+
+  if (!newValues ||
+      typeof newValues !== "object" ||
+      Array.isArray(newValues)) {
+    return {
+      success:false,
+      error:"編集内容が正しくありません。"
+    };
+  }
+
+  if (!isValidLoanDate(newValues.asOfDate)) {
+    return {
+      success:false,
+      error:"対象日には実在する日付を入力してください。"
+    };
+  }
+
+  if (!Number.isInteger(newValues.balance) ||
+      newValues.balance < 0) {
+    return {
+      success:false,
+      error:"残高は0以上の整数で入力してください。"
+    };
+  }
+
+  if (!isFiniteMetricValue(newValues.rate) ||
+      newValues.rate < 0) {
+    return {
+      success:false,
+      error:"金利は0以上の数値で入力してください。"
+    };
+  }
+
+  for (const field of [
+    "paymentAmount",
+    "interestAmount",
+    "principalPaid"
+  ]) {
+    const value = newValues[field];
+    if (value !== null &&
+        value !== undefined &&
+        (!Number.isInteger(value) || value < 0)) {
+      return {
+        success:false,
+        error:field + " は未設定または0以上の整数で入力してください。"
+      };
+    }
+  }
+
+  const existing = data.loanSnapshots[targetIndex];
+
+  if (newValues.asOfDate !== existing.asOfDate &&
+      data.loanSnapshots.some(item =>
+        item &&
+        item.id !== snapshotId &&
+        item.loanId === existing.loanId &&
+        item.asOfDate === newValues.asOfDate
+      )) {
+    return {
+      success:false,
+      error:"同じローンに同じ対象日の履歴があるため、日付を変更できません。"
+    };
+  }
+
+  const updated = updateLoanSnapshotRecord(
+    existing,
+    newValues.asOfDate,
+    newValues.balance,
+    newValues.rate,
+    now
+  );
+
+  if (!updated) {
+    return {
+      success:false,
+      error:"住宅ローン履歴の編集内容が正しくありません。"
+    };
+  }
+
+  for (const field of [
+    "paymentAmount",
+    "interestAmount",
+    "principalPaid"
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(newValues,field) &&
+        newValues[field] !== undefined) {
+      updated[field] = newValues[field];
+    }
+  }
+
+  const nextSnapshots = data.loanSnapshots.slice();
+  nextSnapshots[targetIndex] = updated;
+
+  return {
+    success:true,
+    data:{
+      ...data,
+      loanSnapshots:nextSnapshots
+    }
+  };
+}
+
+function deleteLoanSnapshotRecord(data,snapshotId) {
+  if (!data ||
+      typeof data !== "object" ||
+      !Array.isArray(data.loanSnapshots)) {
+    return {
+      success:false,
+      error:"住宅ローン履歴データが正しくありません。"
+    };
+  }
+
+  const targetIndex = data.loanSnapshots.findIndex(item =>
+    item && item.id === snapshotId
+  );
+
+  if (targetIndex < 0) {
+    return {
+      success:false,
+      error:"削除する住宅ローン履歴が見つかりません。"
+    };
+  }
+
+  return {
+    success:true,
+    data:{
+      ...data,
+      loanSnapshots:data.loanSnapshots.filter((item,index) =>
+        index !== targetIndex
+      )
+    }
+  };
+}
+
 function calculateLoanMonthlyBreakdown(
   balance,
   annualRatePct,
