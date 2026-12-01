@@ -842,4 +842,95 @@ function registerLoanTests(context) {
       .loanSnapshots.some(item => item.id === "loan-a-old"),
       "削除対象の履歴が本体データに残っています。");
   });
+
+  function withLoanCardsForTest(data,editingId,callback) {
+    const previousData = appData;
+    const previousHistoryEditingId = loanSnapshotEditingId;
+    const container = el("div","");
+    try {
+      appData = data;
+      loanSnapshotEditingId = editingId;
+      if (data.loans.length === 0) {
+        container.appendChild(el("div","empty","住宅ローンはまだ登録されていません。"));
+      }
+      for (const loan of data.loans) container.appendChild(createLoanCard(loan));
+      callback(container);
+    } finally {
+      appData = previousData;
+      loanSnapshotEditingId = previousHistoryEditingId;
+      container.replaceChildren();
+    }
+  }
+  runTest("SL2c：履歴一覧の順序・任意項目・操作ボタンの描画",() => {
+    const data = makeLoanEditTestData();
+    data.loanSnapshots[1].paymentAmount = 54000;
+    data.loanSnapshots[1].interestAmount = 16666;
+    data.loanSnapshots[1].principalPaid = 37334;
+    data.loanSnapshots.push({
+      id:"loan-a-same-date-later",loanId:"loan-a",asOfDate:"2026-11-27",
+      recordedAt:"2026-11-27T12:00:00.000Z",balance:19962666,rate:1.0
+    });
+    withLoanCardsForTest(data,null,container => {
+      const rows = container.querySelectorAll(".loan-card .loan-history-row");
+      assert(rows.length === 4,"ローン別の履歴行がすべて表示されていません。");
+      assert(rows[0].dataset.snapshotId === "loan-a-same-date-later" &&
+        rows[1].dataset.snapshotId === "loan-a-new" &&
+        rows[2].dataset.snapshotId === "loan-a-old",
+        "日付降順・同日 recordedAt 降順で表示されていません。");
+      assert(rows[1].textContent.includes("返済額：¥54,000") &&
+        rows[1].textContent.includes("利息額：¥16,666") &&
+        rows[1].textContent.includes("元本返済額：¥37,334"),
+        "任意項目3つが履歴に表示されていません。");
+      assert(rows[0].querySelectorAll("button").length === 2,
+        "履歴行に編集・削除ボタンがありません。");
+    });
+  });
+  runTest("SL2c：履歴編集フォームの6項目を描画",() => {
+    const data = makeLoanEditTestData();
+    data.loanSnapshots[1].paymentAmount = 54000;
+    data.loanSnapshots[1].interestAmount = 16666;
+    data.loanSnapshots[1].principalPaid = 37334;
+    withLoanCardsForTest(data,"loan-a-new",container => {
+      const form = container.querySelector("[data-loan-snapshot-edit-form]");
+      assert(form !== null,"履歴編集フォームが表示されていません。");
+      for (const field of ["asOfDate","balance","rate","paymentAmount","interestAmount","principalPaid"]) {
+        assert(form.elements.namedItem(field) !== null,field + " の入力欄がありません。");
+      }
+      assert(form.elements.namedItem("paymentAmount").value === "54000" &&
+        form.elements.namedItem("interestAmount").value === "16666" &&
+        form.elements.namedItem("principalPaid").value === "37334",
+        "任意項目の保存値が編集フォームに反映されていません。");
+    });
+  });
+  runTest("SL2c：初期データ・履歴なし・特殊文字を含むローン名の描画",() => {
+    const initial = createInitialData();
+    withLoanCardsForTest(initial,null,container => {
+      assert(container.textContent.includes("住宅ローンはまだ登録されていません。"),
+        "初期データの住宅ローン画面が描画されていません。");
+    });
+    const sparse = makeLoanEditTestData();
+    sparse.loans = [sparse.loans[0]];
+    sparse.loanSnapshots = [];
+    sparse.loans[0].name = "<img src=x>";
+    withLoanCardsForTest(sparse,null,container => {
+      assert(container.textContent.includes("履歴はまだありません。"),
+        "履歴がないときに「履歴なし」と表示されていません。");
+      assert(container.querySelector("img") === null &&
+        container.textContent.includes("<img src=x>"),
+        "ローン名が textContent で安全に表示されていません。");
+    });
+  });
+  runTest("SL2c：保存済みデータの描画で履歴値を変更しない",() => {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return;
+    const data = JSON.parse(raw);
+    validateData(data);
+    const before = JSON.stringify(data.loanSnapshots);
+    withLoanCardsForTest(data,null,container => {
+      assert(container.textContent.includes("住宅ローン"),
+        "保存済みデータの住宅ローン画面が描画されていません。");
+    });
+    assert(JSON.stringify(data.loanSnapshots) === before,
+      "画面の描画によって保存済み履歴の値が変化しています。");
+  });
 }
