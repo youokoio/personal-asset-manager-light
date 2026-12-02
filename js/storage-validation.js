@@ -744,7 +744,7 @@ function validateData(data) {
 
   for (const field of settingNumberFields) {
     if (!Number.isFinite(data.settings[field])) {
-      throw new Error(\`設定の \${field} が正しくありません。\`);
+      throw new Error(`設定の ${field} が正しくありません。`);
     }
   }
 
