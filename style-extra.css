@@ -464,3 +464,258 @@
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+
+/* ---------- S15c 月次収支 ---------- */
+.cashflow-screen {
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  min-width:0;
+}
+.cashflow-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.cashflow-month-controls {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:end;
+  gap:8px;
+  margin:10px 0 14px;
+}
+.cashflow-month-controls .field {
+  min-width:0;
+  margin-bottom:0;
+}
+.cashflow-month-controls input {
+  min-width:0;
+  width:100%;
+}
+.cashflow-metrics {
+  margin-top:8px;
+  padding:0 10px;
+  border-radius:8px;
+  background:#f6f8fa;
+}
+.cashflow-metric-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
+  padding:10px 0;
+  border-bottom:1px solid var(--border);
+  font-size:13px;
+  line-height:1.5;
+}
+.cashflow-metric-row:last-child {
+  border-bottom:0;
+}
+.cashflow-metric-row strong {
+  text-align:right;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.cashflow-subsection {
+  margin-top:16px;
+  padding-top:12px;
+  border-top:1px solid var(--border);
+}
+.cashflow-subsection h4,
+.cashflow-cumulative-group h4 {
+  margin:0 0 7px;
+  font-size:13px;
+}
+.cashflow-cumulative {
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--border);
+}
+.cashflow-cumulative > summary,
+.cashflow-rule-history > summary,
+.cashflow-candidates > summary {
+  padding:8px 0;
+  color:var(--blue);
+  font-size:13px;
+  font-weight:650;
+  cursor:pointer;
+}
+.cashflow-cumulative-group {
+  margin-top:12px;
+}
+.cashflow-cumulative-row {
+  padding:9px 0;
+  border-bottom:1px solid var(--border);
+}
+.cashflow-cumulative-row:last-child {
+  border-bottom:0;
+}
+.cashflow-cumulative-row strong {
+  display:block;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.cashflow-cumulative-values {
+  margin-top:4px;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.cashflow-list > .primary,
+.cashflow-rules > .primary {
+  margin:0 0 12px;
+}
+.cashflow-record-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  padding:11px 0;
+  border-bottom:1px solid var(--border);
+  min-width:0;
+}
+.cashflow-record-row:last-child {
+  border-bottom:0;
+}
+.cashflow-record-content {
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+.cashflow-record-title {
+  font-size:13px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.cashflow-record-detail,
+.cashflow-record-memo {
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.cashflow-record-actions {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.cashflow-record-cancelled {
+  opacity:.62;
+}
+.cashflow-record-cancelled .cashflow-record-title {
+  text-decoration:line-through;
+}
+.cashflow-rule-card {
+  margin-top:12px;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:#fff;
+}
+.cashflow-rule-card h4 {
+  margin:0 0 8px;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+.cashflow-rule-card .form-actions {
+  margin-top:10px;
+}
+.cashflow-rule-history {
+  margin-top:10px;
+  padding-top:8px;
+  border-top:1px solid var(--border);
+}
+.cashflow-rule-history-row {
+  padding:8px 0;
+  border-bottom:1px solid var(--border);
+}
+.cashflow-rule-history-row:last-child {
+  border-bottom:0;
+}
+.cashflow-form-card {
+  min-width:0;
+}
+.cashflow-form {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-width:0;
+}
+.cashflow-form .field {
+  margin-bottom:0;
+  min-width:0;
+}
+.cashflow-form .field input,
+.cashflow-form .field select,
+.cashflow-form .field textarea {
+  max-width:100%;
+}
+.cashflow-choice-buttons {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  margin-top:7px;
+}
+.cashflow-choice-buttons button,
+.cashflow-candidate-row button {
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:left;
+}
+.cashflow-candidates {
+  padding-top:8px;
+  border-top:1px solid var(--border);
+}
+.cashflow-candidate-list {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  margin-top:8px;
+}
+.cashflow-candidate-row {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:5px;
+  padding:8px 0;
+  border-bottom:1px solid var(--border);
+}
+.cashflow-candidate-meta {
+  color:var(--muted);
+  font-size:11px;
+}
+.cashflow-previous-value {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+}
+.cashflow-form .form-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.cashflow-form-card .error {
+  margin:8px 0;
+}
+@media (max-width:370px) {
+  .cashflow-record-row {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .cashflow-record-actions {
+    flex-direction:row;
+    flex-wrap:wrap;
+  }
+  .cashflow-month-controls {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  }
+  .cashflow-month-controls .field {
+    grid-column:1 / -1;
+    grid-row:1;
+  }
+}
