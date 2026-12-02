@@ -61,6 +61,256 @@ function isValidFxDateTimeForStorage(value) {
        timePart[2] <= 59));
 }
 
+
+/* ---------- 収支拡張データ検証 ---------- */
+
+function validateCashflowExtendedData(data) {
+  const collectionNames = [
+    "cashflowFamilies",
+    "cashflowCategories",
+    "cashflowCards",
+    "cashflowCardTotals"
+  ];
+
+  for (const name of collectionNames) {
+    if (!Array.isArray(data[name])) {
+      throw new Error(name + " のデータが正しくありません。");
+    }
+  }
+
+  const familyIds = new Set();
+  const familyNames = new Set();
+  let commonFamilyCount = 0;
+
+  for (const family of data.cashflowFamilies) {
+    if (!family ||
+        typeof family.id !== "string" ||
+        !family.id ||
+        typeof family.name !== "string" ||
+        !family.name.trim() ||
+        !Number.isSafeInteger(family.sortOrder) ||
+        typeof family.active !== "boolean" ||
+        typeof family.isCommon !== "boolean" ||
+        typeof family.createdAt !== "string" ||
+        !family.createdAt ||
+        typeof family.updatedAt !== "string" ||
+        !family.updatedAt) {
+      throw new Error("収支家族データに不正な項目があります。");
+    }
+
+    if (familyIds.has(family.id)) {
+      throw new Error("収支家族IDが重複しています。");
+    }
+    familyIds.add(family.id);
+
+    const normalizedName = family.name.trim();
+    if (familyNames.has(normalizedName)) {
+      throw new Error("収支家族名が重複しています。");
+    }
+    familyNames.add(normalizedName);
+
+    if (family.isCommon) {
+      commonFamilyCount += 1;
+      if (family.id !== CASHFLOW_COMMON_FAMILY_ID || !family.active) {
+        throw new Error("家族共通の設定が正しくありません。");
+      }
+    }
+  }
+
+  if (commonFamilyCount !== 1 ||
+      !familyIds.has(CASHFLOW_COMMON_FAMILY_ID)) {
+    throw new Error("家族共通が1件必要です。");
+  }
+
+  const categoryIds = new Set();
+  const categoryKeys = new Set();
+  let expenseOtherCount = 0;
+
+  for (const category of data.cashflowCategories) {
+    if (!category ||
+        typeof category.id !== "string" ||
+        !category.id ||
+        !CASHFLOW_KINDS.includes(category.kind) ||
+        typeof category.name !== "string" ||
+        !category.name.trim() ||
+        !Number.isSafeInteger(category.sortOrder) ||
+        typeof category.active !== "boolean" ||
+        typeof category.isOther !== "boolean" ||
+        typeof category.createdAt !== "string" ||
+        !category.createdAt ||
+        typeof category.updatedAt !== "string" ||
+        !category.updatedAt) {
+      throw new Error("収支分類データに不正な項目があります。");
+    }
+
+    if (categoryIds.has(category.id)) {
+      throw new Error("収支分類IDが重複しています。");
+    }
+    categoryIds.add(category.id);
+
+    const categoryKey = JSON.stringify([
+      category.kind,
+      category.name.trim()
+    ]);
+    if (categoryKeys.has(categoryKey)) {
+      throw new Error("同じ種類の収支分類名が重複しています。");
+    }
+    categoryKeys.add(categoryKey);
+
+    if (category.kind === "支出" &&
+        category.isOther) {
+      expenseOtherCount += 1;
+      if (!category.active) {
+        throw new Error("支出のその他分類は有効にしてください。");
+      }
+    }
+  }
+
+  if (expenseOtherCount !== 1) {
+    throw new Error("支出のその他分類が1件必要です。");
+  }
+
+  const cardIds = new Set();
+  const cardRecordIds = new Set();
+  const cardVersionKeys = new Set();
+  const latestCardsById = new Map();
+
+  for (const card of data.cashflowCards) {
+    if (!card ||
+        typeof card.id !== "string" ||
+        !card.id ||
+        typeof card.cardId !== "string" ||
+        !card.cardId ||
+        !isValidCashflowMonth(card.effectiveFrom) ||
+        !["有効","停止"].includes(card.status) ||
+        typeof card.name !== "string" ||
+        !card.name.trim() ||
+        !Number.isInteger(card.closeDay) ||
+        card.closeDay < CASHFLOW_CARD_DAY_MIN ||
+        card.closeDay > CASHFLOW_CARD_DAY_MAX ||
+        !Number.isInteger(card.payOffsetMonths) ||
+        card.payOffsetMonths < CASHFLOW_CARD_PAY_OFFSET_MIN ||
+        card.payOffsetMonths > CASHFLOW_CARD_PAY_OFFSET_MAX ||
+        !Number.isInteger(card.payDay) ||
+        card.payDay < CASHFLOW_CARD_DAY_MIN ||
+        card.payDay > CASHFLOW_CARD_DAY_MAX ||
+        typeof card.memo !== "string" ||
+        typeof card.createdAt !== "string" ||
+        !card.createdAt ||
+        typeof card.updatedAt !== "string" ||
+        !card.updatedAt) {
+      throw new Error("収支カード設定に不正な項目があります。");
+    }
+
+    if (cardRecordIds.has(card.id)) {
+      throw new Error("収支カード設定IDが重複しています。");
+    }
+    cardRecordIds.add(card.id);
+
+    const versionKey = JSON.stringify([
+      card.cardId,
+      card.effectiveFrom
+    ]);
+    if (cardVersionKeys.has(versionKey)) {
+      throw new Error("カードIDと適用開始月が重複しています。");
+    }
+    cardVersionKeys.add(versionKey);
+    cardIds.add(card.cardId);
+
+    const current = latestCardsById.get(card.cardId);
+    if (!current || card.effectiveFrom > current.effectiveFrom) {
+      latestCardsById.set(card.cardId,card);
+    }
+  }
+
+  const latestCardNames = new Set();
+  for (const card of latestCardsById.values()) {
+    const name = card.name.trim();
+    if (latestCardNames.has(name)) {
+      throw new Error("有効なカードの名称が重複しています。");
+    }
+    latestCardNames.add(name);
+  }
+
+  const cardTotalIds = new Set();
+  const cardTotalKeys = new Set();
+
+  for (const total of data.cashflowCardTotals) {
+    if (!total ||
+        typeof total.id !== "string" ||
+        !total.id ||
+        typeof total.cardId !== "string" ||
+        !cardIds.has(total.cardId) ||
+        !isValidCashflowMonth(total.periodKey) ||
+        !Number.isSafeInteger(total.totalAmount) ||
+        total.totalAmount < 0 ||
+        typeof total.memo !== "string" ||
+        typeof total.createdAt !== "string" ||
+        !total.createdAt ||
+        typeof total.updatedAt !== "string" ||
+        !total.updatedAt) {
+      throw new Error("カード期間総額データに不正な項目があります。");
+    }
+
+    if (cardTotalIds.has(total.id)) {
+      throw new Error("カード期間総額IDが重複しています。");
+    }
+    cardTotalIds.add(total.id);
+
+    const key = JSON.stringify([total.cardId,total.periodKey]);
+    if (cardTotalKeys.has(key)) {
+      throw new Error("カードIDと期間の総額が重複しています。");
+    }
+    cardTotalKeys.add(key);
+  }
+
+  const categoryById = new Map(
+    data.cashflowCategories.map(category => [category.id,category])
+  );
+
+  for (const collectionName of ["cashflowRules","cashflowRecords"]) {
+    for (const item of data[collectionName]) {
+      if (!item ||
+          typeof item.familyId !== "string" ||
+          !familyIds.has(item.familyId) ||
+          typeof item.categoryId !== "string" ||
+          !categoryById.has(item.categoryId)) {
+        throw new Error(collectionName + " の家族または分類の参照先がありません。");
+      }
+
+      const category = categoryById.get(item.categoryId);
+      if (category.kind !== item.kind) {
+        throw new Error(collectionName + " の種類と分類が一致しません。");
+      }
+
+      const paymentMethod = item.paymentMethod === undefined
+        ? null
+        : item.paymentMethod;
+      const cardId = item.cardId === undefined ? null : item.cardId;
+
+      if (item.kind === "収入") {
+        if (paymentMethod !== null || cardId !== null) {
+          throw new Error(collectionName + " の収入に支払方法・カードは設定できません。");
+        }
+      } else if (paymentMethod === null) {
+        if (cardId !== null) {
+          throw new Error(collectionName + " のカードIDと支払方法の組み合わせが正しくありません。");
+        }
+      } else if (!CASHFLOW_PAYMENT_METHODS.includes(paymentMethod)) {
+        throw new Error(collectionName + " の支払方法が正しくありません。");
+      } else if (paymentMethod === "カード") {
+        if (typeof cardId !== "string" || !cardIds.has(cardId)) {
+          throw new Error(collectionName + " のカード参照先がありません。");
+        }
+      } else if (cardId !== null) {
+        throw new Error(collectionName + " のカードIDと支払方法の組み合わせが正しくありません。");
+      }
+    }
+  }
+
+  return true;
+}
+
 function validateData(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("保存データの形式が正しくありません。");
@@ -83,7 +333,11 @@ function validateData(data) {
     "contributions",
     "saleChecks",
     "cashflowRules",
-    "cashflowRecords"
+    "cashflowRecords",
+    "cashflowFamilies",
+    "cashflowCategories",
+    "cashflowCards",
+    "cashflowCardTotals"
   ];
 
   for (const name of collectionNames) {
@@ -490,7 +744,7 @@ function validateData(data) {
 
   for (const field of settingNumberFields) {
     if (!Number.isFinite(data.settings[field])) {
-      throw new Error(`設定の ${field} が正しくありません。`);
+      throw new Error(\`設定の \${field} が正しくありません。\`);
     }
   }
 
@@ -503,4 +757,5 @@ function validateData(data) {
 
   validateStockTrackingData(data);
   validateCashflowData(data);
+  validateCashflowExtendedData(data);
 }
