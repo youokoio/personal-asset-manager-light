@@ -68,6 +68,8 @@ function render() {
     renderDataManagement();
   } else if (currentTab === "bulk") {
     renderBulkInput();
+  } else if (currentTab === "cashflow") {
+    app.appendChild(renderCashflowScreen(appData));
   } else if (currentTab === "loan") {
     renderLoanScreen();
   } else if (currentTab === "stock-update") {
@@ -150,6 +152,17 @@ headerMenu.addEventListener("click",event => {
     resetChartZoom();
     chartSelectedPointText =
       "グラフ上の点を選択すると、日付と金額を表示します。";
+    showMessage("");
+    closeHeaderMenu();
+    render();
+    window.scrollTo(0,0);
+  } else if (button.dataset.menuAction === "open-cashflow") {
+    currentTab = "cashflow";
+    selectedAccountId = null;
+    editingSnapshotId = null;
+    deleteAllArmed = false;
+    chartWorkingPreferences = null;
+    cashflowFormState = null;
     showMessage("");
     closeHeaderMenu();
     render();
