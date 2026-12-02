@@ -702,4 +702,98 @@ function registerMigrationTests(context) {
     assert(invalidStorage.getItem("pam2_pre_contrib") === originalRaw,
       "検証失敗時の積立バックアップがありません。");
   });
+
+  runTest("S17a：v5からv6への移行・既存値保持・冪等",() => {
+    const data = createInitialData();
+    data.schemaVersion = 5;
+    delete data.cashflowFamilies;
+    delete data.cashflowCategories;
+    delete data.cashflowCards;
+    delete data.cashflowCardTotals;
+
+    const now = "2026-11-30T00:00:00.000Z";
+    data.cashflowRules.push({
+      id:"rule-v5-test",
+      seriesId:"series-v5-test",
+      effectiveFrom:"2026-01",
+      status:"有効",
+      kind:"支出",
+      itemName:"架空の定期支出",
+      category:"食費",
+      amount:12000,
+      day:25,
+      memo:"移行テスト",
+      createdAt:now,
+      updatedAt:now
+    });
+    data.cashflowRecords.push({
+      id:"record-v5-test",
+      kind:"支出",
+      itemName:"架空の単発支出",
+      category:"食費",
+      amount:3500,
+      date:"2026-11-15",
+      type:"単発",
+      seriesId:null,
+      month:null,
+      cancelled:false,
+      memo:"移行テスト",
+      createdAt:now,
+      updatedAt:now
+    });
+
+    const original = cloneTestData(data);
+    const migrated = migrateDataV5ToV6(data);
+    const migratedAgain = migrateDataV5ToV6(migrated);
+
+    assert(migrated.schemaVersion === 6,"schemaVersionが6になっていません。");
+    assert(Array.isArray(migrated.cashflowFamilies) &&
+      migrated.cashflowFamilies.length === 1,
+      "家族共通が1件追加されていません。");
+    assert(migrated.cashflowFamilies[0].id === CASHFLOW_COMMON_FAMILY_ID &&
+      migrated.cashflowFamilies[0].isCommon === true,
+      "家族共通の固定IDまたは属性が正しくありません。");
+    assert(migrated.cashflowCategories.length === INITIAL_CASHFLOW_CATEGORIES.length,
+      "初期分類がすべて追加されていません。");
+    assert(migrated.cashflowCards.length === 0 &&
+      migrated.cashflowCardTotals.length === 0,
+      "カード関連コレクションが空配列で追加されていません。");
+
+    const rule = migrated.cashflowRules.find(item => item.id === "rule-v5-test");
+    const record = migrated.cashflowRecords.find(item => item.id === "record-v5-test");
+    assert(rule.familyId === CASHFLOW_COMMON_FAMILY_ID &&
+      record.familyId === CASHFLOW_COMMON_FAMILY_ID,
+      "既存の定期登録・実績に家族共通が設定されていません。");
+    assert(rule.categoryId === "cfcat-支出-食費" &&
+      record.categoryId === "cfcat-支出-食費",
+      "既存の分類名が対応する分類IDに変換されていません。");
+    assert(rule.category === "食費" && record.category === "食費",
+      "既存のcategory文字列が保持されていません。");
+    assert(rule.paymentMethod === null && rule.cardId === null &&
+      record.paymentMethod === null && record.cardId === null,
+      "既存データの支払方法・カード初期値が正しくありません。");
+
+    const originalWithoutSchema = cloneTestData(original);
+    delete originalWithoutSchema.schemaVersion;
+    const migratedExisting = cloneTestData(migrated);
+    delete migratedExisting.schemaVersion;
+    for (const key of [
+      "cashflowFamilies","cashflowCategories","cashflowCards","cashflowCardTotals"
+    ]) delete migratedExisting[key];
+    for (const collectionName of ["cashflowRules","cashflowRecords"]) {
+      for (const item of migratedExisting[collectionName]) {
+        delete item.familyId;
+        delete item.categoryId;
+        delete item.paymentMethod;
+        delete item.cardId;
+      }
+    }
+    assert(JSON.stringify(migratedExisting) === JSON.stringify(originalWithoutSchema),
+      "既存の収支データが移行によって変更されています。");
+    assert(JSON.stringify(migratedAgain) === JSON.stringify(migrated),
+      "2回目の移行でデータが変化しています。");
+    assert(JSON.stringify(data) === JSON.stringify(original),
+      "移行処理が元データを変更しています。");
+    validateData(migrated);
+  });
 }
