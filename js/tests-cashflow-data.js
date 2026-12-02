@@ -1,3 +1,4 @@
+
 "use strict";
 
 function registerCashflowDataTests(context) {
@@ -181,8 +182,14 @@ function registerCashflowDataTests(context) {
     const migrated = loadData(storage);
 
     assert(migrated.schemaVersion === 6,"起動時にv6へ移行されていません。");
-    assert(storage.getItem("pam2_pre_v6") === rawV4,
-      "移行前のv4データがpam2_pre_v6に保存されていません。");
+    assert(storage.getItem("pam2_pre_v5") === rawV4,
+      "移行前のv4データがpam2_pre_v5に保存されていません。");
+
+    const expectedV5 = migrateDataV4ToV5(v4);
+    assert(
+      storage.getItem("pam2_pre_v6") === JSON.stringify(expectedV5),
+      "v6移行直前のv5データがpam2_pre_v6に保存されていません。"
+    );
     assert(JSON.parse(storage.getItem(STORAGE_KEY)).schemaVersion === 6,
       "本体データがv6で保存されていません。");
     validateData(migrated);
