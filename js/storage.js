@@ -63,6 +63,22 @@ function createInitialData() {
     saleChecks:[],
     cashflowRules:[],
     cashflowRecords:[],
+    cashflowFamilies:[{
+      id:CASHFLOW_COMMON_FAMILY_ID,
+      name:"家族共通",
+      sortOrder:0,
+      active:true,
+      isCommon:true,
+      createdAt:now,
+      updatedAt:now
+    }],
+    cashflowCategories:INITIAL_CASHFLOW_CATEGORIES.map(item => ({
+      ...item,
+      createdAt:now,
+      updatedAt:now
+    })),
+    cashflowCards:[],
+    cashflowCardTotals:[],
     settings:{
       taxRatePct:20.315,
       fxYtdRealized:0,
@@ -70,6 +86,20 @@ function createInitialData() {
       targetRatio:150
     }
   };
+}
+
+function migrateAndSaveV5Data(data,rawV5,storage) {
+  const backupKey = "pam2_pre_v6";
+
+  if (storage.getItem(backupKey) === null) {
+    storage.setItem(backupKey,rawV5);
+  }
+
+  const migrated = migrateDataV5ToV6(data);
+  validateData(migrated);
+  storage.setItem(STORAGE_KEY,JSON.stringify(migrated));
+
+  return migrated;
 }
 
 function migrateAndSaveV4Data(data,rawV4,storage) {
@@ -80,10 +110,12 @@ function migrateAndSaveV4Data(data,rawV4,storage) {
   }
 
   const migrated = migrateDataV4ToV5(data);
-  validateData(migrated);
-  storage.setItem(STORAGE_KEY,JSON.stringify(migrated));
 
-  return migrated;
+  return migrateAndSaveV5Data(
+    migrated,
+    JSON.stringify(migrated),
+    storage
+  );
 }
 
 function migrateAndSaveV3Data(data,rawV3,storage) {
@@ -156,6 +188,10 @@ function loadData(storage = localStorage) {
 
   if (parsed && parsed.schemaVersion === 4) {
     return migrateAndSaveV4Data(parsed,raw,storage);
+  }
+
+  if (parsed && parsed.schemaVersion === 5) {
+    return migrateAndSaveV5Data(parsed,raw,storage);
   }
 
   validateData(parsed);
