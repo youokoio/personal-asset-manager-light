@@ -5,7 +5,7 @@ function registerCashflowTests(context) {
   const {assert,runTest} = context;
 
   function makeRule(overrides = {}) {
-    return {
+    const rule = {
       id:"cashflow-rule-test-1",
       seriesId:"cashflow-series-test-1",
       effectiveFrom:"2026-01",
@@ -13,6 +13,10 @@ function registerCashflowTests(context) {
       kind:"支出",
       itemName:"架空の食費",
       category:"食費",
+      categoryId:"cfcat-支出-食費",
+      familyId:CASHFLOW_COMMON_FAMILY_ID,
+      paymentMethod:null,
+      cardId:null,
       amount:80000,
       day:5,
       memo:"架空データ",
@@ -20,14 +24,24 @@ function registerCashflowTests(context) {
       updatedAt:"2026-01-01T00:00:00.000Z",
       ...overrides
     };
+
+    if (!Object.prototype.hasOwnProperty.call(overrides,"categoryId")) {
+      rule.categoryId = "cfcat-" + rule.kind + "-" + rule.category;
+    }
+
+    return rule;
   }
 
   function makeRecord(overrides = {}) {
-    return {
+    const record = {
       id:"cashflow-record-test-1",
       kind:"支出",
       itemName:"架空の食費",
       category:"食費",
+      categoryId:"cfcat-支出-食費",
+      familyId:CASHFLOW_COMMON_FAMILY_ID,
+      paymentMethod:null,
+      cardId:null,
       amount:80000,
       date:"2026-01-05",
       type:"定期",
@@ -39,6 +53,12 @@ function registerCashflowTests(context) {
       updatedAt:"2026-01-05T00:00:00.000Z",
       ...overrides
     };
+
+    if (!Object.prototype.hasOwnProperty.call(overrides,"categoryId")) {
+      record.categoryId = "cfcat-" + record.kind + "-" + record.category;
+    }
+
+    return record;
   }
 
   function makeData(rules = [],records = []) {
