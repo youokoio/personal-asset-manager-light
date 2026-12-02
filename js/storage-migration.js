@@ -274,3 +274,136 @@ function migrateDataV4ToV5(oldData) {
 
   return data;
 }
+
+
+/* ---------- v5 → v6 移行 ---------- */
+
+function migrateDataV5ToV6(oldData) {
+  if (!oldData ||
+      typeof oldData !== "object" ||
+      Array.isArray(oldData) ||
+      ![5,6].includes(oldData.schemaVersion)) {
+    throw new Error("v5データの形式が正しくありません。");
+  }
+
+  const data = JSON.parse(JSON.stringify(oldData));
+
+  if (data.schemaVersion === 6) {
+    return data;
+  }
+
+  if (!Array.isArray(data.cashflowRules) ||
+      !Array.isArray(data.cashflowRecords)) {
+    throw new Error("v5収支データの形式が正しくありません。");
+  }
+
+  const now = new Date().toISOString();
+
+  if (data.cashflowFamilies === undefined) {
+    data.cashflowFamilies = [];
+  }
+  if (data.cashflowCategories === undefined) {
+    data.cashflowCategories = [];
+  }
+  if (data.cashflowCards === undefined) {
+    data.cashflowCards = [];
+  }
+  if (data.cashflowCardTotals === undefined) {
+    data.cashflowCardTotals = [];
+  }
+
+  if (!data.cashflowFamilies.some(item =>
+    item && item.id === CASHFLOW_COMMON_FAMILY_ID
+  )) {
+    data.cashflowFamilies.push({
+      id:CASHFLOW_COMMON_FAMILY_ID,
+      name:"家族共通",
+      sortOrder:0,
+      active:true,
+      isCommon:true,
+      createdAt:now,
+      updatedAt:now
+    });
+  }
+
+  for (const initial of INITIAL_CASHFLOW_CATEGORIES) {
+    if (data.cashflowCategories.some(item =>
+      item && item.id === initial.id
+    )) {
+      continue;
+    }
+
+    data.cashflowCategories.push({
+      ...initial,
+      createdAt:now,
+      updatedAt:now
+    });
+  }
+
+  const getCategory = (kind,name) =>
+    data.cashflowCategories.find(category =>
+      category &&
+      category.kind === kind &&
+      category.name === name
+    );
+
+  const addLegacyCategory = (kind,name) => {
+    const existing = getCategory(kind,name);
+    if (existing) return existing;
+
+    const sortOrder = data.cashflowCategories
+      .filter(category => category && category.kind === kind)
+      .reduce(
+        (maximum,category) =>
+          Math.max(maximum,Number.isSafeInteger(category.sortOrder)
+            ? category.sortOrder
+            : -1),
+        -1
+      ) + 1;
+
+    const category = {
+      id:"cfcat-legacy-" + kind + "-" + encodeURIComponent(name),
+      kind,
+      name,
+      sortOrder,
+      active:true,
+      isOther:false,
+      createdAt:now,
+      updatedAt:now
+    };
+
+    data.cashflowCategories.push(category);
+    return category;
+  };
+
+  for (const collectionName of ["cashflowRules","cashflowRecords"]) {
+    for (const item of data[collectionName]) {
+      if (!item || !CASHFLOW_KINDS.includes(item.kind) ||
+          typeof item.category !== "string" ||
+          !item.category.trim()) {
+        throw new Error(collectionName + " の種類または分類を移行できません。");
+      }
+
+      if (item.categoryId === undefined) {
+        const category = getCategory(item.kind,item.category) ||
+          addLegacyCategory(item.kind,item.category);
+        item.categoryId = category.id;
+      }
+
+      if (item.familyId === undefined) {
+        item.familyId = CASHFLOW_COMMON_FAMILY_ID;
+      }
+
+      if (item.paymentMethod === undefined) {
+        item.paymentMethod = null;
+      }
+
+      if (item.cardId === undefined) {
+        item.cardId = null;
+      }
+    }
+  }
+
+  data.schemaVersion = 6;
+  return data;
+}
