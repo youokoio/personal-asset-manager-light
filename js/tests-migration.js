@@ -1,3 +1,4 @@
+
 "use strict";
 
 function registerMigrationTests(context) {
@@ -83,7 +84,7 @@ function registerMigrationTests(context) {
     return JSON.parse(JSON.stringify(data));
   }
 
-  runTest("v1からv5への連続移行と新項目追加",() => {
+  runTest("v1からv6への連続移行と新項目追加",() => {
     const oldData = {
       schemaVersion:1,
       accounts:[
@@ -162,10 +163,10 @@ function registerMigrationTests(context) {
       "FX口座のautoCalc初期値が正しくありません。");
     assert(migrated.settings.targetRatio === 150,"設定の初期値が正しくありません。");
 
-    validateData(migrated);
+    validateData(migrateDataV5ToV6(migrated));
   });
 
-  runTest("v2からv5への連続移行は追加のみで繰り返しても同じ",() => {
+  runTest("v2からv5への中間移行は追加のみで繰り返しても同じ",() => {
     const oldData = createInitialData();
     oldData.schemaVersion = 2;
     delete oldData.fxSwapLedger;
@@ -174,6 +175,10 @@ function registerMigrationTests(context) {
     delete oldData.saleChecks;
     delete oldData.cashflowRules;
     delete oldData.cashflowRecords;
+    delete oldData.cashflowFamilies;
+    delete oldData.cashflowCategories;
+    delete oldData.cashflowCards;
+    delete oldData.cashflowCardTotals;
 
     for (const account of oldData.accounts) {
       delete account.fieldLabels;
@@ -208,7 +213,7 @@ function registerMigrationTests(context) {
     assert(JSON.stringify(oldData) === sourceJson,
       "移行処理が元データを変更しています。");
     const firstV5 = migrateDataV4ToV5(first);
-    validateData(firstV5);
+    validateData(migrateDataV5ToV6(firstV5));
   });
 
   runTest("FXデータの読み替え対象と複写",() => {
@@ -354,7 +359,7 @@ function registerMigrationTests(context) {
   });
 
 
-  runTest("S13a M1：v3からv5への移行と既存データ・バックアップ保持",() => {
+  runTest("S13a M1：v3からv6への移行と既存データ・バックアップ保持",() => {
     const oldData = createInitialData();
     oldData.schemaVersion = 3;
     delete oldData.contributionPlans;
@@ -362,6 +367,10 @@ function registerMigrationTests(context) {
     delete oldData.saleChecks;
     delete oldData.cashflowRules;
     delete oldData.cashflowRecords;
+    delete oldData.cashflowFamilies;
+    delete oldData.cashflowCategories;
+    delete oldData.cashflowCards;
+    delete oldData.cashflowCardTotals;
 
     const stock = oldData.accounts.find(account =>
       account.category === "stock"
@@ -379,13 +388,15 @@ function registerMigrationTests(context) {
     const storage = makeFakeStorage(originalRaw);
     const migrated = loadData(storage);
 
-    assert(migrated.schemaVersion === 5,"v3データがv5になっていません。");
+    assert(migrated.schemaVersion === 6,"v3データがv6になっていません。");
     assert(Array.isArray(migrated.cashflowRules) && migrated.cashflowRules.length === 0,
       "cashflowRules が空配列で追加されていません。");
     assert(Array.isArray(migrated.cashflowRecords) && migrated.cashflowRecords.length === 0,
       "cashflowRecords が空配列で追加されていません。");
     assert(JSON.parse(storage.getItem("pam2_pre_v5")).schemaVersion === 4,
       "v5移行前のv4バックアップがありません。");
+    assert(JSON.parse(storage.getItem("pam2_pre_v6")).schemaVersion === 5,
+      "v6移行前のv5バックアップがありません。");
     assert(Array.isArray(migrated.contributionPlans) &&
       migrated.contributionPlans.length === 0,
       "contributionPlans が空配列で追加されていません。");
@@ -409,11 +420,15 @@ function registerMigrationTests(context) {
     delete restored.saleChecks;
     delete restored.cashflowRules;
     delete restored.cashflowRecords;
+    delete restored.cashflowFamilies;
+    delete restored.cashflowCategories;
+    delete restored.cashflowCards;
+    delete restored.cashflowCardTotals;
     assert(JSON.stringify(restored) === originalRaw,
       "新コレクション以外の既存データが変わっています。");
   });
 
-  runTest("S13a：v2データはv3・v4を経由してv5へ移行する",() => {
+  runTest("S13a：v2データはv3・v4・v5を経由してv6へ移行する",() => {
     const oldData = createInitialData();
     oldData.schemaVersion = 2;
     delete oldData.fxSwapLedger;
@@ -422,6 +437,10 @@ function registerMigrationTests(context) {
     delete oldData.saleChecks;
     delete oldData.cashflowRules;
     delete oldData.cashflowRecords;
+    delete oldData.cashflowFamilies;
+    delete oldData.cashflowCategories;
+    delete oldData.cashflowCards;
+    delete oldData.cashflowCardTotals;
 
     for (const account of oldData.accounts) {
       delete account.fieldLabels;
@@ -433,13 +452,15 @@ function registerMigrationTests(context) {
     const migrated = loadData(storage);
     const beforeV4 = JSON.parse(storage.getItem("pam2_pre_v4"));
 
-    assert(migrated.schemaVersion === 5,"v2データがv5になっていません。");
+    assert(migrated.schemaVersion === 6,"v2データがv6になっていません。");
     assert(Array.isArray(migrated.cashflowRules) && migrated.cashflowRules.length === 0,
       "cashflowRules が空配列で追加されていません。");
     assert(Array.isArray(migrated.cashflowRecords) && migrated.cashflowRecords.length === 0,
       "cashflowRecords が空配列で追加されていません。");
     assert(JSON.parse(storage.getItem("pam2_pre_v5")).schemaVersion === 4,
       "v5移行前のv4バックアップがありません。");
+    assert(JSON.parse(storage.getItem("pam2_pre_v6")).schemaVersion === 5,
+      "v6移行前のv5バックアップがありません。");
     assert(beforeV4.schemaVersion === 3,
       "v2からv3を経由した移行前バックアップがありません。");
     assert(Array.isArray(beforeV4.fxSwapLedger),
@@ -448,17 +469,21 @@ function registerMigrationTests(context) {
       "v2移行前の pam2_pre_v3 が保持されていません。");
   });
 
-  runTest("S13a M2：v4 JSON往復とv3 JSONの読み込み（v5へ移行）",() => {
+  runTest("S13a M2：v4 JSON往復とv3 JSONの読み込み（v6へ移行）",() => {
     const currentData = makeValidStockTrackingData();
     const v4Data = cloneTestData(currentData);
     v4Data.schemaVersion = 4;
     delete v4Data.cashflowRules;
     delete v4Data.cashflowRecords;
+    delete v4Data.cashflowFamilies;
+    delete v4Data.cashflowCategories;
+    delete v4Data.cashflowCards;
+    delete v4Data.cashflowCardTotals;
     const exported = JSON.stringify(v4Data);
     const imported = prepareImportedData(JSON.parse(exported));
 
-    assert(imported.schemaVersion === 5,
-      "v4 JSONがv5に移行されていません。");
+    assert(imported.schemaVersion === 6,
+      "v4 JSONがv6に移行されていません。");
     assert(Array.isArray(imported.cashflowRules) && imported.cashflowRules.length === 0,
       "v4 JSONのcashflowRulesが空配列で追加されていません。");
     assert(Array.isArray(imported.cashflowRecords) && imported.cashflowRecords.length === 0,
@@ -475,10 +500,14 @@ function registerMigrationTests(context) {
     delete oldV3.saleChecks;
     delete oldV3.cashflowRules;
     delete oldV3.cashflowRecords;
+    delete oldV3.cashflowFamilies;
+    delete oldV3.cashflowCategories;
+    delete oldV3.cashflowCards;
+    delete oldV3.cashflowCardTotals;
 
     const restoredV3 = prepareImportedData(oldV3);
-    assert(restoredV3.schemaVersion === 5,
-      "v3 JSONがv5に移行されていません。");
+    assert(restoredV3.schemaVersion === 6,
+      "v3 JSONがv6に移行されていません。");
     assert(restoredV3.cashflowRules.length === 0 &&
       restoredV3.cashflowRecords.length === 0,
       "v3 JSONから収支コレクションが空配列で追加されていません。");
