@@ -1,4 +1,3 @@
-
 "use strict";
 
 function registerCashflowTests(context) {
@@ -526,7 +525,314 @@ function registerCashflowTests(context) {
       "本体保存失敗時に本体データが変更されています。"
     );
   });
-  
+
+  runTest("S17b①：家族・分類の追加と名称変更でIDを維持",() => {
+    const data = createInitialData();
+    const now = "2026-12-03T00:00:00.000Z";
+
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の追加家族",
+      now,
+      () => "family-test-1"
+    );
+    cashflowSettingsAdd(
+      data,
+      "expense",
+      "架空の追加分類",
+      now,
+      () => "category-test-1"
+    );
+
+    const family = data.cashflowFamilies.find(item =>
+      item.id === "family-test-1"
+    );
+    const category = data.cashflowCategories.find(item =>
+      item.id === "category-test-1"
+    );
+
+    assert(family && category,"家族または分類が追加されていません。");
+
+    cashflowSettingsRename(
+      data,
+      "family",
+      family.id,
+      "架空の変更後家族",
+      now
+    );
+    cashflowSettingsRename(
+      data,
+      "expense",
+      category.id,
+      "架空の変更後分類",
+      now
+    );
+
+    assert(family.id === "family-test-1",
+      "家族の名称変更でIDが変わっています。");
+    assert(category.id === "category-test-1",
+      "分類の名称変更でIDが変わっています。");
+    assert(family.name === "架空の変更後家族",
+      "家族の名称が変更されていません。");
+    assert(category.name === "架空の変更後分類",
+      "分類の名称が変更されていません。");
+
+    const root = cashflowSettingsRender(data);
+    assert(root.textContent.includes("架空の変更後家族"),
+      "設定画面に変更後の家族名が表示されていません。");
+    assert(root.textContent.includes("架空の変更後分類"),
+      "設定画面に変更後の分類名が表示されていません。");
+  });
+
+  runTest("S17b②：家族・分類の無効化と有効化",() => {
+    const data = createInitialData();
+    const now = "2026-12-03T00:00:00.000Z";
+
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の無効化家族",
+      now,
+      () => "family-toggle-test"
+    );
+    cashflowSettingsAdd(
+      data,
+      "expense",
+      "架空の無効化分類",
+      now,
+      () => "category-toggle-test"
+    );
+
+    cashflowSettingsToggle(
+      data,
+      "family",
+      "family-toggle-test",
+      now
+    );
+    cashflowSettingsToggle(
+      data,
+      "expense",
+      "category-toggle-test",
+      now
+    );
+
+    assert(
+      data.cashflowFamilies.find(item =>
+        item.id === "family-toggle-test"
+      ).active === false,
+      "家族を無効化できていません。"
+    );
+    assert(
+      data.cashflowCategories.find(item =>
+        item.id === "category-toggle-test"
+      ).active === false,
+      "分類を無効化できていません。"
+    );
+
+    cashflowSettingsToggle(
+      data,
+      "family",
+      "family-toggle-test",
+      now
+    );
+    cashflowSettingsToggle(
+      data,
+      "expense",
+      "category-toggle-test",
+      now
+    );
+
+    assert(
+      data.cashflowFamilies.find(item =>
+        item.id === "family-toggle-test"
+      ).active === true,
+      "家族を再有効化できていません。"
+    );
+    assert(
+      data.cashflowCategories.find(item =>
+        item.id === "category-toggle-test"
+      ).active === true,
+      "分類を再有効化できていません。"
+    );
+
+    assertThrows(() => cashflowSettingsToggle(
+      data,
+      "family",
+      CASHFLOW_COMMON_FAMILY_ID,
+      now
+    ),"家族共通を無効化できてしまいます。");
+
+    const otherCategory = data.cashflowCategories.find(item =>
+      item.isOther === true && item.kind === "支出"
+    );
+    assert(otherCategory,"支出のその他が初期データにありません。");
+
+    assertThrows(() => cashflowSettingsToggle(
+      data,
+      "expense",
+      otherCategory.id,
+      now
+    ),"支出のその他を無効化できてしまいます。");
+  });
+
+  runTest("S17b③：名称の完全一致重複を保存しない",() => {
+    const data = createInitialData();
+    const now = "2026-12-03T00:00:00.000Z";
+
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の重複確認",
+      now,
+      () => "family-duplicate-test"
+    );
+
+    assertThrows(() => cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の重複確認",
+      now,
+      () => "family-duplicate-test-2"
+    ),"同じ名称の家族が追加できてしまいます。");
+
+    assertThrows(() => cashflowSettingsAdd(
+      data,
+      "expense",
+      "食費",
+      now,
+      () => "category-duplicate-test"
+    ),"既存の支出分類と同じ名称を追加できてしまいます。");
+  });
+
+  runTest("S17b④：設定保存はバックアップ後に本体へ1回書き込む",() => {
+    const data = createInitialData();
+    const raw = JSON.stringify(data);
+    const storage = makeFakeStorage(raw);
+
+    const saved = cashflowSettingsSave(nextData => {
+      cashflowSettingsAdd(
+        nextData,
+        "family",
+        "架空の保存確認",
+        "2026-12-03T00:00:00.000Z",
+        () => "family-save-test"
+      );
+    },storage);
+
+    assert(
+      storage.getItem("pam2_pre_cashflow") === raw,
+      "保存前のデータがpam2_pre_cashflowに複製されていません。"
+    );
+    assert(
+      storage.writes.filter(key => key === STORAGE_KEY).length === 1,
+      "本体データへの書き込みが1回ではありません。"
+    );
+    assert(
+      saved.cashflowFamilies.some(item =>
+        item.id === "family-save-test"
+      ),
+      "追加した家族が保存結果にありません。"
+    );
+  });
+
+  runTest("S17b⑤：設定保存失敗時は本体データを維持",() => {
+    const data = createInitialData();
+    const raw = JSON.stringify(data);
+    const storage = makeFakeStorage(
+      raw,
+      "pam2_pre_cashflow"
+    );
+
+    assertThrows(() => cashflowSettingsSave(nextData => {
+      cashflowSettingsAdd(
+        nextData,
+        "family",
+        "架空の保存失敗確認",
+        "2026-12-03T00:00:00.000Z",
+        () => "family-save-failure-test"
+      );
+    },storage),"バックアップ失敗が通知されていません。");
+
+    assert(
+      storage.getItem(STORAGE_KEY) === raw,
+      "保存失敗時に本体データが変更されています。"
+    );
+  });
+
+  runTest("S17b⑥：収支設定の変更は資産管理データに影響しない",() => {
+    const data = createInitialData();
+    const assetBefore = JSON.stringify({
+      snapshots:data.snapshots,
+      holdings:data.holdings,
+      fxPositions:data.fxPositions,
+      loans:data.loans,
+      loanSnapshots:data.loanSnapshots,
+      settings:data.settings
+    });
+
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の独立性確認",
+      "2026-12-03T00:00:00.000Z",
+      () => "family-independence-test"
+    );
+
+    const assetAfter = JSON.stringify({
+      snapshots:data.snapshots,
+      holdings:data.holdings,
+      fxPositions:data.fxPositions,
+      loans:data.loans,
+      loanSnapshots:data.loanSnapshots,
+      settings:data.settings
+    });
+
+    assert(assetAfter === assetBefore,
+      "収支設定の変更で資産管理データが変わっています。");
+  });
+
+  runTest("S17b⑦：家族・分類の並び順を変更",() => {
+    const data = createInitialData();
+    const now = "2026-12-03T00:00:00.000Z";
+
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の並び順A",
+      now,
+      () => "family-order-a"
+    );
+    cashflowSettingsAdd(
+      data,
+      "family",
+      "架空の並び順B",
+      now,
+      () => "family-order-b"
+    );
+
+    const before = cashflowSettingsGetItems(data,"family");
+    const beforeIndex = before.findIndex(item =>
+      item.id === "family-order-b"
+    );
+
+    cashflowSettingsMove(
+      data,
+      "family",
+      "family-order-b",
+      -1,
+      now
+    );
+
+    const after = cashflowSettingsGetItems(data,"family");
+    const afterIndex = after.findIndex(item =>
+      item.id === "family-order-b"
+    );
+
+    assert(afterIndex === beforeIndex - 1,
+      "家族の並び順が変更されていません。");
+  });
+
   const renderDatasets = [
     {
       label:"現在データ",
@@ -550,13 +856,14 @@ function registerCashflowTests(context) {
   const renderTabs = [
     {value:"monthly",label:"月次",heading:"月次収支"},
     {value:"list",label:"一覧",heading:"収支一覧"},
-    {value:"rules",label:"定期",heading:"定期登録"}
+    {value:"rules",label:"定期",heading:"定期登録"},
+    {value:"settings",label:"設定",heading:"収支設定"}
   ];
 
   for (const dataset of renderDatasets) {
     for (const tab of renderTabs) {
       runTest(
-        "S15c：収支画面描画（" + dataset.label + "／" + tab.label + "）",
+        "S15c・S17b：収支画面描画（" + dataset.label + "／" + tab.label + "）",
         () => {
           const root = renderCashflowScreen(
             dataset.data,
