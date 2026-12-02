@@ -357,7 +357,7 @@ function getTemporaryBackupKeys() {
 
 /*
  * JSONバックアップの準備
- * 旧版データはv5まで順番に移行してから検証する。
+ * 旧版データはv6まで順番に移行してから検証する。
  * 元の読み込みデータは直接変更しない。
  */
 function prepareImportedData(parsed) {
@@ -383,10 +383,16 @@ function prepareImportedData(parsed) {
     imported = migrateDataV4ToV5(migratedV4);
   } else if (parsed.schemaVersion === 4) {
     imported = migrateDataV4ToV5(parsed);
+  } else if (parsed.schemaVersion === 5) {
+    imported = JSON.parse(JSON.stringify(parsed));
   } else if (parsed.schemaVersion === SCHEMA_VERSION) {
     imported = JSON.parse(JSON.stringify(parsed));
   } else {
     throw new Error("対応していないデータ形式です。");
+  }
+
+  if (parsed.schemaVersion !== SCHEMA_VERSION) {
+    imported = migrateDataV5ToV6(imported);
   }
 
   validateData(imported);
@@ -439,7 +445,7 @@ function renderDataManagement() {
   fileField.append(fileLabel,fileInput);
   restoreCard.appendChild(fileField);
   restoreCard.appendChild(el("p","help",
-    "対応形式：schemaVersion 1・2・3・4（v5へ移行後に検証）または現在のschemaVersion 5。"
+    "対応形式：schemaVersion 1・2・3・4・5（v6へ移行後に検証）または現在のschemaVersion 6。"
   ));
   app.appendChild(restoreCard);
 
