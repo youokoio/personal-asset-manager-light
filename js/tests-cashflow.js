@@ -1,3 +1,4 @@
+
 "use strict";
 
 function registerCashflowTests(context) {
@@ -505,4 +506,55 @@ function registerCashflowTests(context) {
       "本体保存失敗時に本体データが変更されています。"
     );
   });
+  
+  const renderDatasets = [
+    {
+      label:"現在データ",
+      data:makeData(
+        [makeRule()],
+        [makeRecord()]
+      )
+    },
+    {
+      label:"初期データ",
+      data:createInitialData()
+    },
+    {
+      label:"欠けの多いデータ",
+      data:{
+        cashflowRules:null,
+        cashflowRecords:null
+      }
+    }
+  ];
+  const renderTabs = [
+    {value:"monthly",label:"月次",heading:"月次収支"},
+    {value:"list",label:"一覧",heading:"収支一覧"},
+    {value:"rules",label:"定期",heading:"定期登録"}
+  ];
+
+  for (const dataset of renderDatasets) {
+    for (const tab of renderTabs) {
+      runTest(
+        "S15c：収支画面描画（" + dataset.label + "／" + tab.label + "）",
+        () => {
+          const root = renderCashflowScreen(
+            dataset.data,
+            tab.value,
+            "2026-01",
+            null
+          );
+          assert(
+            root && root.textContent.includes(tab.heading),
+            dataset.label + "の" + tab.label + "タブに見出しがありません。"
+          );
+          assert(
+            root.children.length >= 2,
+            dataset.label + "の" + tab.label + "タブに本文がありません。"
+          );
+        }
+      );
+    }
+  }
+
 }
