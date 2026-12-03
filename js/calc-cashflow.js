@@ -278,11 +278,26 @@ function getCashflowItemCandidates(data,month) {
         kind,
         itemName:normalizedName,
         category:null,
+        categoryId:null,
+        familyId:CASHFLOW_COMMON_FAMILY_ID,
+        paymentMethod:null,
+        cardId:null,
         type:null,
         ruleAmount:null,
         previousAmount:null,
         latestDate:"",
         latestRuleDate:"",
+        latestRecordDate:"",
+        ruleCategory:null,
+        ruleCategoryId:null,
+        ruleFamilyId:CASHFLOW_COMMON_FAMILY_ID,
+        rulePaymentMethod:null,
+        ruleCardId:null,
+        recordCategory:null,
+        recordCategoryId:null,
+        recordFamilyId:CASHFLOW_COMMON_FAMILY_ID,
+        recordPaymentMethod:null,
+        recordCardId:null,
         totalAmount:0,
         count:0,
         monthAmount:0,
@@ -307,6 +322,11 @@ function getCashflowItemCandidates(data,month) {
 
     if (effectiveDate >= group.latestRuleDate) {
       group.latestRuleDate = effectiveDate;
+      group.ruleCategory = rule.category;
+      group.ruleCategoryId = rule.categoryId;
+      group.ruleFamilyId = rule.familyId || CASHFLOW_COMMON_FAMILY_ID;
+      group.rulePaymentMethod = rule.paymentMethod || null;
+      group.ruleCardId = rule.cardId || null;
       group.ruleAmount = rule.amount;
     }
   }
@@ -320,6 +340,15 @@ function getCashflowItemCandidates(data,month) {
       group.latestDate = record.date;
       group.category = record.category;
       group.type = record.type;
+    }
+
+    if (record.date >= group.latestRecordDate) {
+      group.latestRecordDate = record.date;
+      group.recordCategory = record.category;
+      group.recordCategoryId = record.categoryId;
+      group.recordFamilyId = record.familyId || CASHFLOW_COMMON_FAMILY_ID;
+      group.recordPaymentMethod = record.paymentMethod || null;
+      group.recordCardId = record.cardId || null;
     }
 
     if (record.date >= group.previousDate) {
@@ -337,7 +366,19 @@ function getCashflowItemCandidates(data,month) {
     }
   }
 
-  return Array.from(groups.values()).sort((a,b) =>
+  return Array.from(groups.values()).map(group => {
+    const hasRecord = Boolean(group.latestRecordDate);
+    return {
+      ...group,
+      category:hasRecord ? group.recordCategory : group.ruleCategory || group.category,
+      categoryId:hasRecord ? group.recordCategoryId : group.ruleCategoryId,
+      familyId:hasRecord ? group.recordFamilyId : group.ruleFamilyId,
+      paymentMethod:hasRecord
+        ? group.recordPaymentMethod
+        : group.rulePaymentMethod,
+      cardId:hasRecord ? group.recordCardId : group.ruleCardId
+    };
+  }).sort((a,b) =>
     a.kind === b.kind
       ? a.itemName.localeCompare(b.itemName)
       : a.kind === "支出" ? -1 : 1
