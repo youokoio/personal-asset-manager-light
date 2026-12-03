@@ -1,0 +1,313 @@
+"use strict";
+
+/* ---------- カード期間の計算（純粋関数） ---------- */
+
+function cashflowCardShiftMonth(periodKey,offset) {
+  if (!isValidCashflowMonth(periodKey) || !Number.isInteger(offset)) {
+    return null;
+  }
+
+  const parts = periodKey.split("-").map(Number);
+  const date = new Date(0);
+  date.setUTCHours(0,0,0,0);
+  date.setUTCFullYear(parts[0],parts[1] - 1 + offset,1);
+
+  return date.getUTCFullYear() + "-" +
+    String(date.getUTCMonth() + 1).padStart(2,"0");
+}
+
+function cashflowCardLastDay(periodKey) {
+  if (!isValidCashflowMonth(periodKey)) return null;
+
+  const parts = periodKey.split("-").map(Number);
+  const date = new Date(0);
+  date.setUTCHours(0,0,0,0);
+  date.setUTCFullYear(parts[0],parts[1],0);
+  return date.getUTCDate();
+}
+
+function cashflowCardDateForDay(periodKey,day) {
+  const lastDay = cashflowCardLastDay(periodKey);
+  if (lastDay === null || !Number.isInteger(day) || day < 0 || day > 31) {
+    return null;
+  }
+
+  const actualDay = day === 0 || day > lastDay ? lastDay : day;
+  return periodKey + "-" + String(actualDay).padStart(2,"0");
+}
+
+function cashflowCardConfigAt(cards,cardId,periodKey) {
+  if (!Array.isArray(cards) ||
+      typeof cardId !== "string" ||
+      !cardId ||
+      !isValidCashflowMonth(periodKey)) {
+    return null;
+  }
+
+  let latest = null;
+  for (const card of cards) {
+    if (!card || card.cardId !== cardId ||
+        !isValidCashflowMonth(card.effectiveFrom) ||
+        card.effectiveFrom > periodKey) {
+      continue;
+    }
+
+    if (!latest || card.effectiveFrom > latest.effectiveFrom) {
+      latest = card;
+    }
+  }
+
+  return latest;
+}
+
+function cashflowCardPeriodEnd(periodKey,cards,cardId) {
+  const config = cashflowCardConfigAt(cards,cardId,periodKey);
+  if (!config) return null;
+
+  return cashflowCardDateForDay(periodKey,config.closeDay);
+}
+
+function cashflowCardGetPeriod(cards,cardId,periodKey) {
+  if (!isValidCashflowMonth(periodKey)) return null;
+
+  const config = cashflowCardConfigAt(cards,cardId,periodKey);
+  if (!config || config.status !== "有効") return null;
+
+  const endDate = cashflowCardDateForDay(periodKey,config.closeDay);
+  if (!endDate) return null;
+
+  const previousKey = cashflowCardShiftMonth(periodKey,-1);
+  const previousConfig = previousKey
+    ? cashflowCardConfigAt(cards,cardId,previousKey)
+    : null;
+  let startDate = periodKey + "-01";
+
+  if (previousConfig && previousConfig.status === "有効") {
+    const previousEnd = cashflowCardDateForDay(
+      previousKey,
+      previousConfig.closeDay
+    );
+    if (!previousEnd) return null;
+
+    const nextDate = new Date(previousEnd + "T00:00:00Z");
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    startDate = nextDate.getUTCFullYear() + "-" +
+      String(nextDate.getUTCMonth() + 1).padStart(2,"0") + "-" +
+      String(nextDate.getUTCDate()).padStart(2,"0");
+  }
+
+  if (startDate > endDate) return null;
+
+  const paymentMonth = cashflowCardShiftMonth(
+    periodKey,
+    config.payOffsetMonths
+  );
+  const paymentDate = paymentMonth
+    ? cashflowCardDateForDay(paymentMonth,config.payDay)
+    : null;
+
+  return {
+    cardId,
+    periodKey,
+    startDate,
+    endDate,
+    paymentDate,
+    config
+  };
+}
+
+function cashflowCardPeriodKeyForDate(cards,cardId,dateValue) {
+  if (!isValidCashflowDate(dateValue)) return null;
+
+  const dateMonth = dateValue.slice(0,7);
+  const config = cashflowCardConfigAt(cards,cardId,dateMonth);
+  if (!config) return null;
+
+  const endDate = cashflowCardDateForDay(dateMonth,config.closeDay);
+  if (!endDate) return null;
+
+  const periodKey = dateValue <= endDate
+    ? dateMonth
+    : cashflowCardShiftMonth(dateMonth,1);
+  if (!periodKey) return null;
+
+  const period = cashflowCardGetPeriod(cards,cardId,periodKey);
+  if (!period ||
+      dateValue < period.startDate ||
+      dateValue > period.endDate) {
+    return null;
+  }
+
+  return periodKey;
+}
+
+function cashflowCardCalculatePeriod(data,cardId,periodKey) {
+  if (!data ||
+      !Array.isArray(data.cashflowCards) ||
+      !Array.isArray(data.cashflowCardTotals) ||
+      !Array.isArray(data.cashflowRecords)) {
+    throw new Error("カード集計に必要なデータがありません。");
+  }
+
+  const period = cashflowCardGetPeriod(
+    data.cashflowCards,
+    cardId,
+    periodKey
+  );
+  if (!period) return null;
+
+  const records = data.cashflowRecords.filter(record =>
+    record &&
+    record.kind === "支出" &&
+    record.paymentMethod === "カード" &&
+    record.cardId === cardId &&
+    record.cancelled !== true &&
+    cashflowCardPeriodKeyForDate(
+      data.cashflowCards,
+      cardId,
+      record.date
+    ) === periodKey
+  );
+
+  const individualTotal = records.reduce((sum,record) => {
+    const next = sum + record.amount;
+    if (!Number.isSafeInteger(next)) {
+      throw new Error("カード個別支出の合計が安全な整数の範囲を超えています。");
+    }
+    return next;
+  },0);
+
+  const total = data.cashflowCardTotals.find(item =>
+    item && item.cardId === cardId && item.periodKey === periodKey
+  );
+  const totalAmount = total ? total.totalAmount : null;
+  const overAmount = totalAmount === null
+    ? 0
+    : Math.max(0,individualTotal - totalAmount);
+  const otherAmount = totalAmount === null
+    ? null
+    : Math.max(0,totalAmount - individualTotal);
+
+  return {
+    ...period,
+    totalAmount,
+    individualTotal,
+    individualCount:records.length,
+    otherAmount,
+    overAmount,
+    status:totalAmount === null
+      ? "総額未入力"
+      : overAmount > 0
+        ? "超過"
+        : "正常",
+    otherRecord:{
+      familyId:CASHFLOW_COMMON_FAMILY_ID,
+      categoryId:(data.cashflowCategories || []).find(category =>
+        category.kind === "支出" && category.isOther
+      )?.id || null,
+      paymentMethod:"カード",
+      cardId,
+      date:period.endDate,
+      amount:otherAmount
+    }
+  };
+}
+
+/* ---------- カード設定変更の影響検査 ---------- */
+
+function cashflowCardPeriodSignature(cards,cardId,periodKey) {
+  const period = cashflowCardGetPeriod(cards,cardId,periodKey);
+  return period
+    ? JSON.stringify([
+        period.periodKey,
+        period.startDate,
+        period.endDate
+      ])
+    : null;
+}
+
+function validateCashflowCardSettingChange(data,nextCard) {
+  if (!data ||
+      !Array.isArray(data.cashflowCards) ||
+      !Array.isArray(data.cashflowCardTotals) ||
+      !Array.isArray(data.cashflowRecords) ||
+      !nextCard ||
+      typeof nextCard.cardId !== "string" ||
+      !nextCard.cardId) {
+    throw new Error("カード設定変更の検査に必要なデータがありません。");
+  }
+
+  const beforeCards = data.cashflowCards;
+  const afterCards = beforeCards.concat([nextCard]);
+  const changes = [];
+
+  for (const total of data.cashflowCardTotals) {
+    if (!total || total.cardId !== nextCard.cardId) continue;
+
+    const before = cashflowCardPeriodSignature(
+      beforeCards,
+      total.cardId,
+      total.periodKey
+    );
+    const after = cashflowCardPeriodSignature(
+      afterCards,
+      total.cardId,
+      total.periodKey
+    );
+
+    if (before !== after) {
+      changes.push({
+        type:"総額",
+        id:total.id,
+        periodKey:total.periodKey,
+        before,
+        after
+      });
+    }
+  }
+
+  for (const record of data.cashflowRecords) {
+    if (!record ||
+        record.kind !== "支出" ||
+        record.paymentMethod !== "カード" ||
+        record.cardId !== nextCard.cardId) {
+      continue;
+    }
+
+    const beforeKey = cashflowCardPeriodKeyForDate(
+      beforeCards,
+      record.cardId,
+      record.date
+    );
+    const afterKey = cashflowCardPeriodKeyForDate(
+      afterCards,
+      record.cardId,
+      record.date
+    );
+    const before = beforeKey
+      ? cashflowCardPeriodSignature(beforeCards,record.cardId,beforeKey)
+      : null;
+    const after = afterKey
+      ? cashflowCardPeriodSignature(afterCards,record.cardId,afterKey)
+      : null;
+
+    if (beforeKey !== afterKey || before !== after) {
+      changes.push({
+        type:"個別支出",
+        id:record.id,
+        date:record.date,
+        beforePeriodKey:beforeKey,
+        afterPeriodKey:afterKey,
+        before,
+        after
+      });
+    }
+  }
+
+  return {
+    valid:changes.length === 0,
+    changedCount:changes.length,
+    firstChange:changes.length ? changes[0] : null,
+    changes
+  };
+}
