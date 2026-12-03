@@ -1,7 +1,5 @@
 "use strict";
 
-/* ---------- 収支カード画面 ---------- */
-
 let cashflowCardSelectedId = null;
 let cashflowCardSelectedPeriodKey = null;
 let cashflowCardSettingState = null;
@@ -13,16 +11,10 @@ function cashflowCardUiLatestConfigs(data) {
 
 function cashflowCardUiSettingDescription(closeDay,payOffsetMonths,payDay) {
   let periodText = "締め日未設定";
-
   if (Number.isInteger(closeDay) && closeDay >= 0 && closeDay <= 31) {
-    if (closeDay === 0) {
-      periodText = "毎月1日〜末日";
-    } else if (closeDay === 31) {
-      periodText = "前月末日翌日〜当月末日";
-    } else {
-      periodText = "前月" + (closeDay + 1) + "日〜当月" +
-        closeDay + "日";
-    }
+    if (closeDay === 0) periodText = "毎月1日〜末日";
+    else if (closeDay === 31) periodText = "前月末日翌日〜当月末日";
+    else periodText = "前月" + (closeDay + 1) + "日〜当月" + closeDay + "日";
   }
 
   const offsets = ["当月","翌月","翌々月"];
@@ -30,13 +22,38 @@ function cashflowCardUiSettingDescription(closeDay,payOffsetMonths,payDay) {
     payOffsetMonths >= 0 && payOffsetMonths <= 2
       ? offsets[payOffsetMonths]
       : "引落月未設定";
-  const dayText = Number.isInteger(payDay) &&
-    payDay >= 0 && payDay <= 31
-      ? payDay === 0 ? "末日" : payDay + "日"
-      : "引落日未設定";
+  const dayText = Number.isInteger(payDay) && payDay >= 0 && payDay <= 31
+    ? payDay === 0 ? "末日" : payDay + "日"
+    : "引落日未設定";
 
-  return "集計期間：" + periodText + "／引落：" +
-    offsetText + dayText;
+  return "集計期間：" + periodText + "／引落：" + offsetText + dayText;
+}
+
+function cashflowCardUiReadDay(form,name) {
+  const input = form.querySelector('[name="' + name + '"]');
+  if (!input) return null;
+  if (input.dataset.lastDay === "true") return 0;
+  const value = toNumberOrNull(input.value);
+  return Number.isInteger(value) && value >= 1 && value <= 31
+    ? value
+    : null;
+}
+
+function cashflowCardUiUpdateSettingDescription(form) {
+  const closeDay = cashflowCardUiReadDay(form,"closeDay");
+  const payDay = cashflowCardUiReadDay(form,"payDay");
+  const offsetInput = form.querySelector('[name="payOffsetMonths"]');
+  const offset = offsetInput && offsetInput.value !== ""
+    ? Number(offsetInput.value)
+    : null;
+  const description = form.querySelector(
+    "[data-cashflow-card-setting-description]"
+  );
+  if (description) {
+    description.textContent = cashflowCardUiSettingDescription(
+      closeDay,offset,payDay
+    );
+  }
 }
 
 function cashflowCardUiDayField(form,label,name,value) {
@@ -51,14 +68,16 @@ function cashflowCardUiDayField(form,label,name,value) {
   input.step = "1";
   input.dataset.cashflowCardDay = "true";
   input.dataset.lastDay = String(value === 0);
+  input.addEventListener("input",() => {
+    input.dataset.lastDay = "false";
+    cashflowCardUiUpdateSettingDescription(form);
+  });
 
-  const help = el(
+  field.appendChild(el(
     "div",
     "help",
     value === 0 ? "現在の設定：末日" : "1〜31、または末日を選択"
-  );
-  field.appendChild(help);
-
+  ));
   const lastDay = makeButton(
     "末日",
     "cashflow-card-setting-last-day",
@@ -69,17 +88,6 @@ function cashflowCardUiDayField(form,label,name,value) {
   form.appendChild(field);
 }
 
-function cashflowCardUiReadDay(form,name) {
-  const input = form.querySelector('[name="' + name + '"]');
-  if (!input) return null;
-  if (input.dataset.lastDay === "true") return 0;
-
-  const value = toNumberOrNull(input.value);
-  return Number.isInteger(value) && value >= 1 && value <= 31
-    ? value
-    : null;
-}
-
 function cashflowCardUiAppendOffsetField(form,value) {
   const wrapper = el("div","field");
   wrapper.appendChild(el("label","","引落月"));
@@ -87,14 +95,12 @@ function cashflowCardUiAppendOffsetField(form,value) {
   select.name = "payOffsetMonths";
   select.required = true;
 
-  const options = [
+  for (const item of [
     {value:"",label:"選択してください"},
     {value:"0",label:"当月"},
     {value:"1",label:"翌月"},
     {value:"2",label:"翌々月"}
-  ];
-
-  for (const item of options) {
+  ]) {
     const option = document.createElement("option");
     option.value = item.value;
     option.textContent = item.label;
@@ -104,26 +110,6 @@ function cashflowCardUiAppendOffsetField(form,value) {
   select.value = Number.isInteger(value) ? String(value) : "";
   wrapper.appendChild(select);
   form.appendChild(wrapper);
-}
-
-function cashflowCardUiUpdateSettingDescription(form) {
-  const closeDay = cashflowCardUiReadDay(form,"closeDay");
-  const payDay = cashflowCardUiReadDay(form,"payDay");
-  const offsetInput = form.querySelector('[name="payOffsetMonths"]');
-  const offset = offsetInput && offsetInput.value !== ""
-    ? Number(offsetInput.value)
-    : null;
-
-  const description = form.querySelector(
-    "[data-cashflow-card-setting-description]"
-  );
-  if (!description) return;
-
-  description.textContent = cashflowCardUiSettingDescription(
-    closeDay,
-    offset,
-    payDay
-  );
 }
 
 function cashflowCardUiRenderSettingForm(data) {
@@ -148,9 +134,9 @@ function cashflowCardUiRenderSettingForm(data) {
     "変更・停止・再開は、適用開始月を指定して新しい履歴として登録します。過去の設定は変更しません。"
   ));
 
-  const errorBox = cashflowUiFormError(section);
   const form = el("form","cashflow-form");
   form.dataset.cashflowCardSetting = "true";
+  const errorBox = cashflowUiFormError(form);
 
   form.appendChild(makeField(
     "カード名",
@@ -158,58 +144,31 @@ function cashflowCardUiRenderSettingForm(data) {
     latest ? latest.name : "",
     {type:"text",required:true}
   ));
-
   form.appendChild(makeField(
     "適用開始月",
     "effectiveFrom",
     "",
     {type:"month",required:true}
   ));
-
   cashflowCardUiDayField(
-    form,
-    "締め日",
-    "closeDay",
-    latest ? latest.closeDay : null
+    form,"締め日","closeDay",latest ? latest.closeDay : null
   );
-
   cashflowCardUiAppendOffsetField(
-    form,
-    latest ? latest.payOffsetMonths : null
+    form,latest ? latest.payOffsetMonths : null
   );
-
   cashflowCardUiDayField(
-    form,
-    "引落日",
-    "payDay",
-    latest ? latest.payDay : null
+    form,"引落日","payDay",latest ? latest.payDay : null
   );
-
   form.appendChild(makeField(
-    "メモ",
-    "memo",
-    latest ? latest.memo : "",
-    {type:"text"}
+    "メモ","memo",latest ? latest.memo : "",{type:"text"}
   ));
+  form.appendChild(el("div","help","登録状態：" + state.status));
 
-  form.appendChild(el(
-    "div",
-    "help",
-    "登録状態：" + state.status
-  ));
-
-  const description = el(
-    "div",
-    "help",
-    ""
-  );
+  const description = el("div","help","");
   description.dataset.cashflowCardSettingDescription = "true";
   form.appendChild(description);
   cashflowCardUiUpdateSettingDescription(form);
 
-  form.addEventListener("input",() => {
-    cashflowCardUiUpdateSettingDescription(form);
-  });
   form.addEventListener("change",() => {
     cashflowCardUiUpdateSettingDescription(form);
   });
@@ -228,23 +187,18 @@ function cashflowCardUiRenderSettingForm(data) {
     "secondary"
   ));
   form.appendChild(actions);
-
   section.appendChild(form);
-  section.dataset.errorTarget = "cashflow-card-setting";
-  section.appendChild(errorBox);
   return section;
 }
 
 function cashflowCardUiRenderSettingsSection(data) {
   const section = el("section","card cashflow-settings-section");
   section.appendChild(el("h3","","カード"));
-
   section.appendChild(el(
     "div",
     "help",
     "カードの設定変更は履歴として保存します。既存の期間や個別支出の振り分けが変わる変更は保存できません。"
   ));
-
   section.appendChild(makeButton(
     "カードを追加",
     "cashflow-card-setting-add",
@@ -252,7 +206,6 @@ function cashflowCardUiRenderSettingsSection(data) {
   ));
 
   const cards = cashflowCardUiLatestConfigs(data);
-
   if (cards.length === 0) {
     section.appendChild(el("div","empty","カードは登録されていません。"));
   }
@@ -260,31 +213,19 @@ function cashflowCardUiRenderSettingsSection(data) {
   for (const card of cards) {
     const cardSection = el("section","cashflow-rule-card");
     cardSection.appendChild(el("h4","",card.name));
-    cashflowUiAppendMetric(
-      cardSection,
-      "状態",
-      card.status
-    );
-    cashflowUiAppendMetric(
-      cardSection,
-      "適用開始",
-      card.effectiveFrom
-    );
+    cashflowUiAppendMetric(cardSection,"状態",card.status);
+    cashflowUiAppendMetric(cardSection,"適用開始",card.effectiveFrom);
     cashflowUiAppendMetric(
       cardSection,
       "設定",
       cashflowCardUiSettingDescription(
-        card.closeDay,
-        card.payOffsetMonths,
-        card.payDay
+        card.closeDay,card.payOffsetMonths,card.payDay
       )
     );
 
     const actions = el("div","form-actions");
     const change = makeButton(
-      "変更",
-      "cashflow-card-setting-edit",
-      "secondary small"
+      "変更","cashflow-card-setting-edit","secondary small"
     );
     change.dataset.id = card.cardId;
     actions.appendChild(change);
@@ -302,7 +243,6 @@ function cashflowCardUiRenderSettingsSection(data) {
 
     const history = el("details","cashflow-rule-history");
     history.appendChild(el("summary","","過去の設定履歴"));
-
     const historyItems = (data.cashflowCards || [])
       .filter(item => item.cardId === card.cardId)
       .slice()
@@ -321,9 +261,7 @@ function cashflowCardUiRenderSettingsSection(data) {
         "div",
         "cashflow-record-detail",
         cashflowCardUiSettingDescription(
-          item.closeDay,
-          item.payOffsetMonths,
-          item.payDay
+          item.closeDay,item.payOffsetMonths,item.payDay
         )
       ));
       if (item.memo) {
@@ -338,7 +276,6 @@ function cashflowCardUiRenderSettingsSection(data) {
 
   const form = cashflowCardUiRenderSettingForm(data);
   if (form) section.appendChild(form);
-
   return section;
 }
 
@@ -352,26 +289,21 @@ function cashflowCardUiPeriodKeys(data,cardId) {
     card.effectiveFrom < earliest ? card.effectiveFrom : earliest,
     configs[0].effectiveFrom
   );
-
   const today = localDateString();
   const todayPeriod = cashflowCardPeriodKeyForDate(
-    data.cashflowCards,
-    cardId,
-    today
+    data.cashflowCards,cardId,today
   );
   const lastMonth = todayPeriod || today.slice(0,7);
   if (firstMonth > lastMonth) return [];
 
   const result = [];
   let month = firstMonth;
-
   while (month <= lastMonth) {
     if (cashflowCardGetPeriod(data.cashflowCards,cardId,month)) {
       result.push(month);
     }
     month = cashflowUiShiftMonth(month,1);
   }
-
   return result.reverse();
 }
 
@@ -395,7 +327,6 @@ function cashflowCardUiRenderPeriodList(data,cardId,periodKeys) {
       : "cashflow-card-period-row secondary";
     button.dataset.action = "cashflow-card-period-select";
     button.dataset.periodKey = periodKey;
-
     button.appendChild(el(
       "strong",
       "",
@@ -425,18 +356,23 @@ function cashflowCardUiRenderPeriodList(data,cardId,periodKeys) {
           ? "（超過 " + formatYen(result.overAmount) + "）"
           : "")
     ));
-
     section.appendChild(button);
   }
 
   return section;
 }
 
-function cashflowCardUiRenderTotalForm(result) {
+function cashflowCardUiRenderTotalForm(data,result) {
   const form = el("form","cashflow-form cashflow-card-total-form");
   form.dataset.cashflowCardTotal = "true";
   form.dataset.cardId = result.cardId;
   form.dataset.periodKey = result.periodKey;
+  const errorBox = cashflowUiFormError(form);
+
+  const savedTotal = (data.cashflowCardTotals || []).find(item =>
+    item.cardId === result.cardId &&
+    item.periodKey === result.periodKey
+  );
 
   form.appendChild(makeNumericField(
     "利用総額（円）",
@@ -446,16 +382,14 @@ function cashflowCardUiRenderTotalForm(result) {
   form.appendChild(makeField(
     "メモ",
     "memo",
-    "",
+    savedTotal ? savedTotal.memo : "",
     {type:"text"}
   ));
-
-  const help = el(
+  form.appendChild(el(
     "div",
     "help",
     "空欄で保存すると、総額未入力に戻ります。"
-  );
-  form.appendChild(help);
+  ));
 
   const actions = el("div","form-actions");
   const save = makeButton(
@@ -466,7 +400,6 @@ function cashflowCardUiRenderTotalForm(result) {
   save.type = "submit";
   actions.appendChild(save);
   form.appendChild(actions);
-
   return form;
 }
 
@@ -481,9 +414,7 @@ function cashflowCardUiRenderIndividualList(data,cardId,periodKey) {
       record.paymentMethod === "カード" &&
       record.cardId === cardId &&
       cashflowCardPeriodKeyForDate(
-        data.cashflowCards,
-        cardId,
-        record.date
+        data.cashflowCards,cardId,record.date
       ) === periodKey
     )
     .slice()
@@ -536,12 +467,7 @@ function cashflowCardUiRenderPeriodDetail(data,cardId,periodKey) {
     return section;
   }
 
-  section.appendChild(el(
-    "h4",
-    "",
-    periodKey + "　" + result.status
-  ));
-
+  section.appendChild(el("h4","",periodKey + "　" + result.status));
   cashflowUiAppendMetric(
     section,
     "利用期間",
@@ -553,22 +479,12 @@ function cashflowCardUiRenderPeriodDetail(data,cardId,periodKey) {
     "引落日（表示のみ）",
     formatDateWithWeekday(result.paymentDate)
   );
-  cashflowUiAppendMetric(
-    section,
-    "利用総額",
-    formatYen(result.totalAmount)
-  );
-  cashflowUiAppendMetric(
-    section,
-    "個別支出合計",
-    formatYen(result.individualTotal)
-  );
+  cashflowUiAppendMetric(section,"利用総額",formatYen(result.totalAmount));
+  cashflowUiAppendMetric(section,"個別支出合計",formatYen(result.individualTotal));
   cashflowUiAppendMetric(
     section,
     "その他",
-    result.otherAmount === null
-      ? "総額未入力"
-      : formatYen(result.otherAmount)
+    result.otherAmount === null ? "総額未入力" : formatYen(result.otherAmount)
   );
 
   if (result.overAmount > 0) {
@@ -580,11 +496,9 @@ function cashflowCardUiRenderPeriodDetail(data,cardId,periodKey) {
     ));
   }
 
-  section.appendChild(cashflowCardUiRenderTotalForm(result));
+  section.appendChild(cashflowCardUiRenderTotalForm(data,result));
   section.appendChild(cashflowCardUiRenderIndividualList(
-    data,
-    cardId,
-    periodKey
+    data,cardId,periodKey
   ));
 
   const add = makeButton(
@@ -595,7 +509,6 @@ function cashflowCardUiRenderPeriodDetail(data,cardId,periodKey) {
   add.dataset.cardId = cardId;
   add.dataset.periodKey = periodKey;
   section.appendChild(add);
-
   return section;
 }
 
@@ -605,7 +518,11 @@ function cashflowCardUiRenderTab(data) {
 
   const cards = cashflowCardUiLatestConfigs(data);
   if (cards.length === 0) {
-    section.appendChild(el("div","empty","カードは登録されていません。設定タブから追加してください。"));
+    section.appendChild(el(
+      "div",
+      "empty",
+      "カードは登録されていません。設定タブから追加してください。"
+    ));
     return section;
   }
 
@@ -632,38 +549,29 @@ function cashflowCardUiRenderTab(data) {
   section.appendChild(selectorField);
 
   const periodKeys = cashflowCardUiPeriodKeys(
-    data,
-    cashflowCardSelectedId
+    data,cashflowCardSelectedId
   );
-
   if (!periodKeys.includes(cashflowCardSelectedPeriodKey)) {
     cashflowCardSelectedPeriodKey = periodKeys[0] || null;
   }
 
   section.appendChild(cashflowCardUiRenderPeriodList(
-    data,
-    cashflowCardSelectedId,
-    periodKeys
+    data,cashflowCardSelectedId,periodKeys
   ));
 
   if (cashflowCardSelectedPeriodKey) {
     section.appendChild(cashflowCardUiRenderPeriodDetail(
-      data,
-      cashflowCardSelectedId,
-      cashflowCardSelectedPeriodKey
+      data,cashflowCardSelectedId,cashflowCardSelectedPeriodKey
     ));
   }
-
   return section;
 }
 
 /* ---------- 既存画面への接続 ---------- */
 
 const cashflowCardBaseRenderTabs = cashflowUiRenderTabs;
-
 cashflowUiRenderTabs = function(root,tab) {
   cashflowCardBaseRenderTabs(root,tab);
-
   const tabs = root.querySelector(".cashflow-tabs");
   if (!tabs) return;
 
@@ -678,15 +586,11 @@ cashflowUiRenderTabs = function(root,tab) {
   const settingsButton = tabs.querySelector(
     'button[data-tab="settings"]'
   );
-  if (settingsButton) {
-    tabs.insertBefore(button,settingsButton);
-  } else {
-    tabs.appendChild(button);
-  }
+  if (settingsButton) tabs.insertBefore(button,settingsButton);
+  else tabs.appendChild(button);
 };
 
 const cashflowCardBaseSettingsRender = cashflowSettingsRender;
-
 cashflowSettingsRender = function(data) {
   const root = cashflowCardBaseSettingsRender(data);
   root.appendChild(cashflowCardUiRenderSettingsSection(data));
@@ -694,20 +598,15 @@ cashflowSettingsRender = function(data) {
 };
 
 const cashflowCardBaseRecordForm = cashflowUiRenderRecordForm;
-
 cashflowUiRenderRecordForm = function(data,record) {
   const section = cashflowCardBaseRecordForm(data,record);
   const defaults = cashflowCardRecordDefaults;
 
   if (!record && defaults) {
-    const kindButton = section.querySelector(
-      'button[data-value="支出"]'
-    );
+    const kindButton = section.querySelector('button[data-value="支出"]');
     if (kindButton) kindButton.click();
 
-    const paymentButton = section.querySelector(
-      'button[data-value="カード"]'
-    );
+    const paymentButton = section.querySelector('button[data-value="カード"]');
     if (paymentButton) paymentButton.click();
 
     const familySelect = section.querySelector('[name="familyId"]');
@@ -723,14 +622,12 @@ cashflowUiRenderRecordForm = function(data,record) {
       let option = Array.from(cardSelect.options).find(item =>
         item.value === defaults.cardId
       );
-
       if (!option) {
         option = document.createElement("option");
         option.value = defaults.cardId;
         option.textContent = cashflowUiCardName(data,defaults.cardId);
         cardSelect.appendChild(option);
       }
-
       cardSelect.value = defaults.cardId;
     }
   }
@@ -739,7 +636,6 @@ cashflowUiRenderRecordForm = function(data,record) {
 };
 
 const cashflowCardBaseRenderScreen = renderCashflowScreen;
-
 renderCashflowScreen = function(
   data,
   tab = cashflowSelectedTab,
@@ -766,7 +662,59 @@ renderCashflowScreen = function(
   return root;
 };
 
-/* ---------- カード画面イベント ---------- */
+/* ---------- 月次画面への集計表示 ---------- */
+
+const cashflowCardBaseMonthlyRender = cashflowUiRenderMonthly;
+cashflowUiRenderMonthly = function(data,month) {
+  const section = cashflowCardBaseMonthlyRender(data,month);
+  const summary = calculateCashflowMonthlySummary(data,month);
+  const metrics = section.querySelector(".cashflow-metrics");
+
+  if (metrics) {
+    cashflowUiAppendMetric(
+      metrics,
+      "カード未登録分",
+      formatYen(summary.cardUnregisteredExpenseTotal)
+    );
+  }
+
+  const familyDetails = el("details","cashflow-subsection");
+  familyDetails.open = true;
+  familyDetails.appendChild(el("summary","","家族別"));
+
+  for (const family of summary.familyTotals) {
+    cashflowUiAppendMetric(
+      familyDetails,
+      family.familyName,
+      "支出 " + formatYen(family.expenseTotal) +
+        "／収入 " + formatYen(family.incomeTotal)
+    );
+  }
+
+  const paymentDetails = el("details","cashflow-subsection");
+  paymentDetails.open = true;
+  paymentDetails.appendChild(el("summary","","支払方法別"));
+
+  for (const item of summary.paymentMethodTotals) {
+    cashflowUiAppendMetric(
+      paymentDetails,
+      item.paymentMethod,
+      formatYen(item.amount)
+    );
+  }
+
+  const cumulative = section.querySelector(".cashflow-cumulative");
+  if (cumulative) {
+    section.insertBefore(familyDetails,cumulative);
+    section.insertBefore(paymentDetails,cumulative);
+  } else {
+    section.append(familyDetails,paymentDetails);
+  }
+
+  return section;
+};
+
+/* ---------- カード設定・期間総額・個別支出のイベント ---------- */
 
 function cashflowCardUiStartSetting(cardId,status) {
   const latest = cardId
@@ -777,8 +725,7 @@ function cashflowCardUiStartSetting(cardId,status) {
 
   cashflowCardSettingState = {
     cardId:cardId || null,
-    status:status || "有効",
-    latest
+    status:status || (latest ? latest.status : "有効")
   };
   cashflowUiRenderCurrent();
 }
@@ -815,9 +762,7 @@ function cashflowCardUiHandleClick(button) {
     const cardId = button.dataset.cardId;
     const periodKey = button.dataset.periodKey;
     const period = cashflowCardGetPeriod(
-      appData.cashflowCards,
-      cardId,
-      periodKey
+      appData.cashflowCards,cardId,periodKey
     );
 
     if (!period) {
@@ -839,6 +784,7 @@ function cashflowCardUiHandleSubmit(event) {
   const settingForm = event.target.closest(
     "form[data-cashflow-card-setting]"
   );
+
   if (settingForm) {
     event.preventDefault();
 
@@ -864,8 +810,7 @@ function cashflowCardUiHandleSubmit(event) {
         throw new Error("締め日と引落日は1〜31、または末日を指定してください。");
       }
       if (!Number.isInteger(payOffsetMonths) ||
-          payOffsetMonths < 0 ||
-          payOffsetMonths > 2) {
+          payOffsetMonths < 0 || payOffsetMonths > 2) {
         throw new Error("引落月を選択してください。");
       }
 
@@ -892,19 +837,17 @@ function cashflowCardUiHandleSubmit(event) {
       const newCard = cashflowCardUiLatestConfigs(saved).find(card =>
         card.name === name
       );
-      if (newCard) {
-        cashflowCardSelectedId = newCard.cardId;
-      }
+      if (newCard) cashflowCardSelectedId = newCard.cardId;
       cashflowCardSelectedPeriodKey = null;
       cashflowCardSettingState = null;
       showMessage("カード設定を保存しました。");
+      cashflowUiRenderCurrent();
     } catch (error) {
-      const errorBox = settingForm.closest("section")
-        .querySelector(".error");
-      cashflowUiShowFormError(errorBox,error);
+      cashflowUiShowFormError(
+        settingForm.querySelector(".error"),
+        error
+      );
     }
-
-    cashflowUiRenderCurrent();
     return;
   }
 
@@ -936,14 +879,13 @@ function cashflowCardUiHandleSubmit(event) {
         memoInput ? memoInput.value : ""
       );
       showMessage("カード利用総額を保存しました。");
+      cashflowUiRenderCurrent();
     } catch (error) {
-      showMessage(
-        error.message || "カード利用総額を保存できませんでした。",
-        true
+      cashflowUiShowFormError(
+        totalForm.querySelector(".error"),
+        error
       );
     }
-
-    cashflowUiRenderCurrent();
   }
 }
 
@@ -951,8 +893,7 @@ app.addEventListener("click",event => {
   const button = event.target.closest(
     "button[data-action^='cashflow-card-']"
   );
-  if (!button) return;
-  cashflowCardUiHandleClick(button);
+  if (button) cashflowCardUiHandleClick(button);
 });
 
 app.addEventListener("change",event => {
@@ -960,18 +901,9 @@ app.addEventListener("change",event => {
     'select[name="cashflowCardSelectedId"]'
   );
   if (!selector) return;
-
   cashflowCardSelectedId = selector.value;
   cashflowCardSelectedPeriodKey = null;
   cashflowUiRenderCurrent();
-});
-
-app.addEventListener("input",event => {
-  const input = event.target.closest(
-    "input[data-cashflow-card-day]"
-  );
-  if (!input) return;
-  input.dataset.lastDay = "false";
 });
 
 app.addEventListener("submit",cashflowCardUiHandleSubmit);
