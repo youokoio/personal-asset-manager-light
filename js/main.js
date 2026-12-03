@@ -479,6 +479,8 @@ async function runTestsAndRender() {
     "./js/tests-ocr-stock-state.js",
     "./js/tests-chart-ui.js",
     "./js/tests-cashflow.js",
+    "./js/tests-cashflow-card-data.js",
+    "./js/tests-cashflow-card.js",
     "./js/tests.js"
   ];
 
