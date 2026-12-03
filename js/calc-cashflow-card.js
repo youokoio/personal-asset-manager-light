@@ -311,3 +311,160 @@ function validateCashflowCardSettingChange(data,nextCard) {
     changes
   };
 }
+
+/* ---------- 月次集計へのカード未登録分の反映 ---------- */
+
+const cashflowCardBaseMonthlySummary = calculateCashflowMonthlySummary;
+
+function calculateCashflowMonthlySummaryWithCards(data,month) {
+  if (!data ||
+      !Array.isArray(data.cashflowRecords) ||
+      !Array.isArray(data.cashflowCards) ||
+      !Array.isArray(data.cashflowCardTotals) ||
+      !isValidCashflowMonth(month)) {
+    throw new Error("カードを含む月次集計の指定が正しくありません。");
+  }
+
+  const categoryById = new Map(
+    (data.cashflowCategories || []).map(category => [
+      category.id,
+      category
+    ])
+  );
+
+  const monthlyRecords = data.cashflowRecords
+    .filter(record =>
+      record &&
+      typeof record.date === "string" &&
+      record.date.slice(0,7) === month &&
+      record.cancelled !== true
+    )
+    .map(record => {
+      const category = categoryById.get(record.categoryId);
+      return {
+        ...record,
+        category:category ? category.name : record.category
+      };
+    });
+
+  const otherRecords = [];
+
+  for (const total of data.cashflowCardTotals) {
+    if (!total || total.periodKey > month) continue;
+
+    const period = cashflowCardCalculatePeriod(
+      data,
+      total.cardId,
+      total.periodKey
+    );
+
+    if (!period ||
+        period.endDate.slice(0,7) !== month ||
+        period.otherAmount === null ||
+        period.otherAmount <= 0) {
+      continue;
+    }
+
+    const category = categoryById.get(period.otherRecord.categoryId);
+
+    otherRecords.push({
+      id:"cashflow-card-other-" + total.cardId + "-" + total.periodKey,
+      kind:"支出",
+      itemName:"カード未登録分",
+      category:category ? category.name : "その他",
+      categoryId:period.otherRecord.categoryId,
+      familyId:period.otherRecord.familyId,
+      paymentMethod:period.otherRecord.paymentMethod,
+      cardId:period.otherRecord.cardId,
+      amount:period.otherAmount,
+      date:period.otherRecord.date,
+      type:"カード未登録分",
+      seriesId:null,
+      month:null,
+      cancelled:false
+    });
+  }
+
+  const records = monthlyRecords.concat(otherRecords);
+  const summary = cashflowCardBaseMonthlySummary({
+    ...data,
+    cashflowRecords:records
+  },month);
+
+  const familyMap = new Map(
+    (data.cashflowFamilies || []).map(family => [
+      family.id,
+      {
+        familyId:family.id,
+        familyName:family.name,
+        sortOrder:family.sortOrder,
+        incomeTotal:0,
+        expenseTotal:0
+      }
+    ])
+  );
+
+  for (const record of records) {
+    const familyId = record.familyId || CASHFLOW_COMMON_FAMILY_ID;
+    if (!familyMap.has(familyId)) {
+      familyMap.set(familyId,{
+        familyId,
+        familyName:"家族不明",
+        sortOrder:Number.MAX_SAFE_INTEGER,
+        incomeTotal:0,
+        expenseTotal:0
+      });
+    }
+
+    const family = familyMap.get(familyId);
+    if (record.kind === "収入") {
+      family.incomeTotal += record.amount;
+    } else if (record.kind === "支出") {
+      family.expenseTotal += record.amount;
+    }
+  }
+
+  const paymentMethodMap = new Map([
+    ["カード",0],
+    ["現金",0],
+    ["口座引落",0],
+    ["未設定",0]
+  ]);
+
+  for (const record of records) {
+    if (record.kind !== "支出") continue;
+
+    const method = paymentMethodMap.has(record.paymentMethod)
+      ? record.paymentMethod
+      : "未設定";
+    paymentMethodMap.set(
+      method,
+      paymentMethodMap.get(method) + record.amount
+    );
+  }
+
+  const familyTotals = Array.from(familyMap.values()).sort((a,b) =>
+    a.sortOrder - b.sortOrder ||
+    a.familyName.localeCompare(b.familyName,"ja")
+  );
+
+  const paymentMethodTotals = Array.from(
+    paymentMethodMap,
+    ([paymentMethod,amount]) => ({paymentMethod,amount})
+  );
+
+  const cardUnregisteredExpenseTotal = otherRecords.reduce(
+    (sum,record) => sum + record.amount,
+    0
+  );
+
+  return {
+    ...summary,
+    familyTotals,
+    paymentMethodTotals,
+    cardUnregisteredExpenseTotal
+  };
+}
+
+calculateCashflowMonthlySummary =
+  calculateCashflowMonthlySummaryWithCards;
