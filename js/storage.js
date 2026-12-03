@@ -321,3 +321,136 @@ function saveLoanSnapshotDelete(snapshotId,storage = localStorage) {
     data.loanSnapshots = result.data.loanSnapshots;
   },storage);
 }
+
+/* ---------- カード設定・期間総額の保存 ---------- */
+
+function saveCashflowCardSetting(input,storage = localStorage) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("カード設定の保存内容が正しくありません。");
+  }
+
+  if (input.cardId !== undefined &&
+      input.cardId !== null &&
+      (typeof input.cardId !== "string" || !input.cardId.trim())) {
+    throw new Error("カードIDが正しくありません。");
+  }
+
+  const currentRaw = storage.getItem(STORAGE_KEY);
+  if (currentRaw === null) {
+    throw new Error("保存データがありません。");
+  }
+
+  const currentData = JSON.parse(currentRaw);
+  const cardId = typeof input.cardId === "string" && input.cardId
+    ? input.cardId
+    : createId();
+  const isExistingCard = currentData.cashflowCards.some(card =>
+    card.cardId === cardId
+  );
+
+  if (input.cardId && !isExistingCard) {
+    throw new Error("変更するカードが見つかりません。");
+  }
+
+  const now = new Date().toISOString();
+  const nextCard = {
+    id:createId(),
+    cardId,
+    effectiveFrom:input.effectiveFrom,
+    status:input.status,
+    name:typeof input.name === "string" ? input.name.trim() : "",
+    closeDay:input.closeDay,
+    payOffsetMonths:input.payOffsetMonths,
+    payDay:input.payDay,
+    memo:typeof input.memo === "string" ? input.memo : "",
+    createdAt:now,
+    updatedAt:now
+  };
+
+  const inspection = validateCashflowCardSettingChange(
+    currentData,
+    nextCard
+  );
+
+  if (!inspection.valid) {
+    const first = inspection.firstChange;
+    const example = first.type === "個別支出"
+      ? first.date + "の個別支出"
+      : first.periodKey + "の総額";
+    throw new Error(
+      "カード設定を変更すると、すでに入力済みの期間が変わります。" +
+      "対象 " + inspection.changedCount + " 件。最初の例：" +
+      example + "。適用開始月を後ろにするなど、既存の期間が変わらない設定にしてください。"
+    );
+  }
+
+  return saveCashflowData(data => {
+    data.cashflowCards.push(nextCard);
+  },storage);
+}
+
+function saveCashflowCardTotal(
+  cardId,
+  periodKey,
+  totalAmount,
+  memo = "",
+  storage = localStorage
+) {
+  if (typeof cardId !== "string" ||
+      !cardId ||
+      !isValidCashflowMonth(periodKey) ||
+      (totalAmount !== null &&
+       (!Number.isSafeInteger(totalAmount) || totalAmount < 0)) ||
+      typeof memo !== "string") {
+    throw new Error("カード期間総額の保存内容が正しくありません。");
+  }
+
+  const currentRaw = storage.getItem(STORAGE_KEY);
+  if (currentRaw === null) {
+    throw new Error("保存データがありません。");
+  }
+
+  const currentData = JSON.parse(currentRaw);
+  if (!cashflowCardGetPeriod(
+    currentData.cashflowCards,
+    cardId,
+    periodKey
+  )) {
+    throw new Error("対象のカード期間がありません。");
+  }
+
+  const now = new Date().toISOString();
+
+  return saveCashflowData(data => {
+    const index = data.cashflowCardTotals.findIndex(item =>
+      item.cardId === cardId && item.periodKey === periodKey
+    );
+
+    if (totalAmount === null) {
+      if (index >= 0) {
+        data.cashflowCardTotals.splice(index,1);
+      }
+      return;
+    }
+
+    if (index >= 0) {
+      data.cashflowCardTotals[index] = {
+        ...data.cashflowCardTotals[index],
+        totalAmount,
+        memo,
+        updatedAt:now
+      };
+      return;
+    }
+
+    data.cashflowCardTotals.push({
+      id:createId(),
+      cardId,
+      periodKey,
+      totalAmount,
+      memo,
+      createdAt:now,
+      updatedAt:now
+    });
+  },storage);
+}
