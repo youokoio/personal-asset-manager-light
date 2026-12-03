@@ -14,6 +14,12 @@ function cashflowUiSafeData(data) {
       : [],
     cashflowRecords:Array.isArray(data && data.cashflowRecords)
       ? data.cashflowRecords
+      : [],
+    cashflowCards:Array.isArray(data && data.cashflowCards)
+      ? data.cashflowCards
+      : [],
+    cashflowCardTotals:Array.isArray(data && data.cashflowCardTotals)
+      ? data.cashflowCardTotals
       : []
   };
 }
