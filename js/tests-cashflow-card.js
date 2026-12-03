@@ -373,7 +373,7 @@ function registerCashflowCardTests(context) {
       "cfcard-rakuten",
       "2025-12-31"
     ) === null,
-    "最初の適用開始前の日付に期間が割り当てられています。");
+    "最初の適用開始月より前の日付に期間が割り当てられています。");
 
     data.cashflowCards.push({
       id:"cfcard-stop-2027-01",
@@ -558,5 +558,275 @@ function registerCashflowCardTests(context) {
     },cardFailure),"カード設定の本体保存失敗がエラーになっていません。");
     assert(cardFailure.getItem(STORAGE_KEY) === rawBefore,
       "カード設定の保存失敗時に既存データが変わっています。");
+  });
+
+  runTest("S17d2⑪：月次の家族別・分類別・支払方法別の合計一致",() => {
+    const data = makeCashflowCardTestData();
+    const personId = "cffam-test-person";
+
+    data.cashflowCardTotals.push(makeTotal(
+      "cfcard-rakuten",
+      "2026-11",
+      100000
+    ));
+
+    data.cashflowRecords = [
+      makeCashflowCardTestRecord({
+        id:"monthly-cash",
+        itemName:"架空食費",
+        amount:5000,
+        date:"2026-11-05",
+        familyId:personId,
+        category:"食費",
+        categoryId:"cfcat-支出-食費",
+        paymentMethod:"現金",
+        cardId:null
+      }),
+      makeCashflowCardTestRecord({
+        id:"monthly-bank",
+        itemName:"架空光熱費",
+        amount:12000,
+        date:"2026-11-20",
+        familyId:CASHFLOW_COMMON_FAMILY_ID,
+        category:"光熱費",
+        categoryId:"cfcat-支出-光熱費",
+        paymentMethod:"口座引落",
+        cardId:null
+      }),
+      makeCashflowCardTestRecord({
+        id:"monthly-card-1",
+        amount:15000,
+        date:"2026-11-03"
+      }),
+      makeCashflowCardTestRecord({
+        id:"monthly-card-2",
+        amount:8000,
+        date:"2026-11-10"
+      }),
+      makeCashflowCardTestRecord({
+        id:"monthly-card-3",
+        amount:20000,
+        date:"2026-11-20"
+      })
+    ];
+
+    const summary = calculateCashflowMonthlySummary(data,"2026-11");
+    const commonFamily = summary.familyTotals.find(item =>
+      item.familyId === CASHFLOW_COMMON_FAMILY_ID
+    );
+    const personFamily = summary.familyTotals.find(item =>
+      item.familyId === personId
+    );
+    const payment = method => summary.paymentMethodTotals.find(item =>
+      item.paymentMethod === method
+    );
+    const categoryTotal = summary.categories.reduce(
+      (sum,item) => sum + item.amount,
+      0
+    );
+
+    assert(summary.expenseTotal === 117000,
+      "支出合計が117,000円になっていません。");
+    assert(summary.recurringExpenseTotal === 0 &&
+      summary.oneOffExpenseTotal === 60000 &&
+      summary.cardUnregisteredExpenseTotal === 57000,
+      "定期・単発・カード未登録分の内訳が一致していません。");
+    assert(commonFamily && commonFamily.expenseTotal === 112000 &&
+      personFamily && personFamily.expenseTotal === 5000,
+      "家族別の合計が支出合計と一致していません。");
+    assert(categoryTotal === summary.expenseTotal,
+      "分類別の合計が支出合計と一致していません。");
+    assert(payment("現金").amount === 5000 &&
+      payment("口座引落").amount === 12000 &&
+      payment("カード").amount === 100000 &&
+      payment("未設定").amount === 0,
+      "支払方法別の合計が支出合計と一致していません。");
+  });
+
+  runTest("S17d2⑫：個別支出とその他の計上月",() => {
+    const data = makeCashflowCardTestData();
+    data.cashflowCardTotals.push(makeTotal(
+      "cfcard-b",
+      "2026-12",
+      50000
+    ));
+    data.cashflowRecords = [
+      makeCashflowCardTestRecord({
+        id:"b-card-november",
+        amount:10000,
+        date:"2026-11-20",
+        cardId:"cfcard-b"
+      })
+    ];
+
+    const november = calculateCashflowMonthlySummary(data,"2026-11");
+    const december = calculateCashflowMonthlySummary(data,"2026-12");
+
+    assert(november.expenseTotal === 10000 &&
+      november.cardUnregisteredExpenseTotal === 0,
+      "11月20日の個別支出が利用日の11月に計上されていません。");
+    assert(december.expenseTotal === 40000 &&
+      december.cardUnregisteredExpenseTotal === 40000,
+      "期間終了日12月15日のその他が12月に計上されていません。");
+  });
+
+  runTest("S17d2⑬：カード代金の引落による二重計上をしない",() => {
+    const data = makeCashflowCardTestData();
+    data.cashflowCardTotals.push(makeTotal(
+      "cfcard-rakuten",
+      "2026-11",
+      100000
+    ));
+    data.cashflowRecords = [
+      makeCashflowCardTestRecord({
+        id:"double-check-1",
+        amount:15000,
+        date:"2026-11-03"
+      }),
+      makeCashflowCardTestRecord({
+        id:"double-check-2",
+        amount:8000,
+        date:"2026-11-10"
+      }),
+      makeCashflowCardTestRecord({
+        id:"double-check-3",
+        amount:20000,
+        date:"2026-11-20"
+      })
+    ];
+
+    const november = calculateCashflowMonthlySummary(data,"2026-11");
+    const december = calculateCashflowMonthlySummary(data,"2026-12");
+
+    assert(november.expenseTotal === 100000 &&
+      november.paymentMethodTotals.find(item =>
+        item.paymentMethod === "カード"
+      ).amount === 100000,
+      "カード利用総額が個別支出とその他の合計で1回だけ計上されていません。");
+    assert(december.expenseTotal === 0,
+      "カード代金の銀行引落が自動で支出に追加されています。");
+    assert(data.cashflowRecords.length === 3,
+      "月次集計のために保存データへ架空のその他記録が追加されています。");
+  });
+
+  runTest("S17d2⑲：収支の変更で資産管理データを変更しない",() => {
+    const data = makeCashflowCardTestData();
+    const assetFields = [
+      "snapshots",
+      "holdings",
+      "fxPositions",
+      "loans",
+      "loanSnapshots",
+      "settings"
+    ];
+    const before = JSON.stringify(
+      Object.fromEntries(assetFields.map(field => [field,data[field]]))
+    );
+    const storage = makeCashflowCardTestStorage(data);
+    const now = "2026-12-03T00:00:00.000Z";
+
+    saveCashflowCardSetting({
+      effectiveFrom:"2027-01",
+      status:"有効",
+      name:"独立確認カード",
+      closeDay:0,
+      payOffsetMonths:1,
+      payDay:27,
+      memo:"架空データ"
+    },storage);
+
+    let saved = JSON.parse(storage.getItem(STORAGE_KEY));
+    const newCard = saved.cashflowCards.find(card =>
+      card.name === "独立確認カード"
+    );
+
+    saveCashflowCardSetting({
+      cardId:newCard.cardId,
+      effectiveFrom:"2027-02",
+      status:"有効",
+      name:"独立確認カード変更",
+      closeDay:15,
+      payOffsetMonths:2,
+      payDay:10,
+      memo:"変更"
+    },storage);
+
+    saveCashflowCardTotal(
+      "cfcard-rakuten",
+      "2026-11",
+      100000,
+      "架空総額",
+      storage
+    );
+
+    saveCashflowData(nextData => {
+      cashflowSettingsAdd(
+        nextData,
+        "family",
+        "独立確認家族",
+        now,
+        () => "cffam-independent"
+      );
+      cashflowSettingsRename(
+        nextData,
+        "family",
+        "cffam-independent",
+        "独立確認家族変更",
+        now
+      );
+      cashflowSettingsAdd(
+        nextData,
+        "expense",
+        "独立確認分類",
+        now,
+        () => "cfcat-支出-独立確認"
+      );
+    },storage);
+
+    saved = JSON.parse(storage.getItem(STORAGE_KEY));
+    const after = JSON.stringify(
+      Object.fromEntries(assetFields.map(field => [field,saved[field]]))
+    );
+
+    assert(before === after,
+      "カード・家族・分類・総額の変更で資産管理データが変わっています。");
+  });
+
+  runTest("S17d2㉒：5タブの描画（現在・初期・欠けの多いデータ）",() => {
+    const currentData = typeof appData !== "undefined"
+      ? appData
+      : createInitialData();
+    const initialData = createInitialData();
+    const sparseData = makeCashflowCardTestData();
+    sparseData.cashflowCards = [];
+    sparseData.cashflowCardTotals = [];
+    sparseData.cashflowRecords = [];
+    sparseData.cashflowRules = [];
+
+    const scenarios = [
+      {name:"現在データ",data:currentData},
+      {name:"初期データ",data:initialData},
+      {name:"カード・総額なし",data:sparseData}
+    ];
+    const tabs = ["monthly","list","rules","cards","settings"];
+    const expectedLabels = "月次,一覧,定期,カード,設定";
+
+    for (const scenario of scenarios) {
+      for (const tab of tabs) {
+        const screen = renderCashflowScreen(
+          scenario.data,
+          tab,
+          "2026-11",
+          null
+        );
+        const buttons = Array.from(
+          screen.querySelectorAll(".cashflow-tabs button[data-tab]")
+        );
+        const labels = buttons.map(button => button.textContent).join(",");
+
+        assert(labels === expectedLabels,
+          scenario.name + "の" + tab + "タブで5タブが正しく描画されていません。");
+      }
+    }
   });
 }
