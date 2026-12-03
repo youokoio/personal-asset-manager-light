@@ -466,7 +466,10 @@ function registerCashflowCardTests(context) {
       payDay:27,
       memo:"架空データ"
     },storage);
-    const newCardId = saved.cashflowCards[0].cardId;
+    const newCardId = saved.cashflowCards.find(card =>
+      card.name === "架空の新カード" &&
+      card.effectiveFrom === "2026-01"
+    ).cardId;
     assert(saved.cashflowCards.length === 3 &&
       saved.cashflowCards.some(card => card.cardId === newCardId),
       "新規カード設定が履歴として保存されていません。");
