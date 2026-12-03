@@ -193,9 +193,16 @@ function cashflowUiRenderList(data,month) {
     content.appendChild(el(
       "div",
       "cashflow-record-detail",
-      record.kind + "／" + record.category + "／" +
+      cashflowUiFamilyName(safeData,record.familyId) + "／" +
+        record.kind + "／" +
+        cashflowUiCategoryName(safeData,record.categoryId,record.category) + "／" +
         formatYen(record.amount) + "／" + record.type +
         (record.cancelled ? "／取消" : "")
+    ));
+    content.appendChild(el(
+      "div",
+      "cashflow-record-detail",
+      "支払方法：" + cashflowUiPaymentMethodLabel(safeData,record)
     ));
     if (record.memo) {
       content.appendChild(el("div","cashflow-record-memo",record.memo));
@@ -278,8 +285,19 @@ function cashflowUiRenderRules(data) {
     const card = el("section","cashflow-rule-card");
     const latest = item.latest;
     card.appendChild(el("h4","",latest.itemName));
-    cashflowUiAppendMetric(card,"区分・分類",latest.kind + "／" + latest.category);
+    cashflowUiAppendMetric(
+      card,
+      "家族・区分・分類",
+      cashflowUiFamilyName(safeData,latest.familyId) + "／" +
+        latest.kind + "／" +
+        cashflowUiCategoryName(safeData,latest.categoryId,latest.category)
+    );
     cashflowUiAppendMetric(card,"金額",formatYen(latest.amount));
+    cashflowUiAppendMetric(
+      card,
+      "支払方法",
+      cashflowUiPaymentMethodLabel(safeData,latest)
+    );
     cashflowUiAppendMetric(card,"発生日",String(latest.day) + "日（その月の末日を超える場合は月末）");
     cashflowUiAppendMetric(card,"適用開始月",latest.effectiveFrom);
     cashflowUiAppendMetric(card,"状態",latest.status);
@@ -314,8 +332,11 @@ function cashflowUiRenderRules(data) {
       row.appendChild(el(
         "div",
         "cashflow-record-detail",
-        rule.kind + "／" + rule.category + "／" +
-          formatYen(rule.amount) + "／" + rule.day + "日"
+        cashflowUiFamilyName(safeData,rule.familyId) + "／" +
+          rule.kind + "／" +
+          cashflowUiCategoryName(safeData,rule.categoryId,rule.category) + "／" +
+          formatYen(rule.amount) + "／" + rule.day + "日" +
+          "／支払方法：" + cashflowUiPaymentMethodLabel(safeData,rule)
       ));
       if (rule.memo) row.appendChild(el("div","cashflow-record-memo",rule.memo));
       history.appendChild(row);
