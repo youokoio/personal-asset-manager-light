@@ -124,6 +124,7 @@ function runAllTests() {
   registerContributionRenderTests(context);
   registerSaleCheckTests(context);
   registerSaleCheckRenderTests(context);
+  registerCashflowCardTests(context);
 
   return results;
 }
