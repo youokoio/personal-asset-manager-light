@@ -145,6 +145,11 @@ function cashflowSettingsRender(data) {
     "help",
     "家族と分類は、名称を変更しても過去の記録との紐づけを維持します。削除はできません。"
   ));
+  root.appendChild(el(
+    "div",
+    "help",
+    "カード代金の銀行口座からの引落は登録しないでください（カードの利用が二重に計上されます）。口座引落は、公共料金・保険料など、カードを経由しない直接の引落だけです。"
+  ));
   root.appendChild(cashflowSettingsRenderSection(data,"family"));
   root.appendChild(cashflowSettingsRenderSection(data,"expense"));
   root.appendChild(cashflowSettingsRenderSection(data,"income"));
