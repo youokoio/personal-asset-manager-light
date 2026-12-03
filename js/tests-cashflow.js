@@ -833,6 +833,79 @@ function registerCashflowTests(context) {
       "家族の並び順が変更されていません。");
   });
 
+  runTest("S17d1①：定期補完で新項目を引き継ぎ既存記録を変更しない",() => {
+    const rule = makeRule({
+      familyId:"family-test-taro",
+      categoryId:"category-test-food",
+      paymentMethod:"カード",
+      cardId:"card-test-a"
+    });
+    const existing = makeRecord({
+      date:"2026-01-05",
+      familyId:"family-test-old",
+      categoryId:"category-test-old",
+      paymentMethod:"現金",
+      amount:70000
+    });
+    const before = JSON.stringify(existing);
+    const created = generateCashflowRecords("2026-02-10",makeData([rule],[existing]));
+    const february = created.find(record => record.month === "2026-02");
+
+    assert(february,"2月分が補完されていません。");
+    assert(february.familyId === "family-test-taro" &&
+      february.categoryId === "category-test-food" &&
+      february.paymentMethod === "カード" &&
+      february.cardId === "card-test-a",
+      "家族・分類・支払方法・カードが補完記録に引き継がれていません。");
+    assert(JSON.stringify(existing) === before,
+      "作成済みの記録が変更されています。");
+  });
+
+  runTest("S17d1②：期間外でも補完し、定期登録時はカード期間を検査",() => {
+    const rule = makeRule({
+      paymentMethod:"カード",
+      cardId:"card-test-missing"
+    });
+    const created = generateCashflowRecords("2026-02-10",makeData([rule]));
+
+    assert(created.length === 2 &&
+      created.every(record => record.cardId === "card-test-missing"),
+      "カード期間外の定期補完が作成されていません。");
+    assertThrows(() => cashflowUiValidatePayment(
+      {cashflowCards:[]},"支出","カード",null,"2026-01-01","2026-01"
+    ),"カード未選択がエラーになりません。");
+    assertThrows(() => cashflowUiValidatePayment(
+      {cashflowCards:[]},"支出","カード","card-test-missing","2026-01-01","2026-01"
+    ),"期間のないカードの定期登録がエラーになりません。");
+  });
+
+  runTest("S17d1③：候補選択は最新記録の家族・分類・支払方法・カードを使う",() => {
+    const records = [
+      makeRecord({
+        date:"2026-01-05",
+        familyId:"family-test-old",
+        categoryId:"category-test-old",
+        paymentMethod:"現金"
+      }),
+      makeRecord({
+        date:"2026-02-05",
+        familyId:"family-test-latest",
+        categoryId:"category-test-latest",
+        paymentMethod:"カード",
+        cardId:"card-test-latest"
+      })
+    ];
+    const candidates = getCashflowItemCandidates(makeData([],records),"2026-02");
+    const candidate = candidates.find(item => item.itemName === "架空の食費");
+
+    assert(candidate &&
+      candidate.familyId === "family-test-latest" &&
+      candidate.categoryId === "category-test-latest" &&
+      candidate.paymentMethod === "カード" &&
+      candidate.cardId === "card-test-latest",
+      "最新記録の新項目が候補に反映されていません。");
+  });
+
   const renderDatasets = [
     {
       label:"現在データ",
