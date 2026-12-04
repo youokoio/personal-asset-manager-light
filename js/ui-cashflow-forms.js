@@ -519,15 +519,14 @@ function cashflowUiRenderRuleForm(data,formState) {
       );
 
       const seriesId = formState.seriesId || createId();
-      if (safeData.cashflowRules.some(rule =>
-        rule.seriesId === seriesId && rule.effectiveFrom === effectiveFrom
-      )) {
-        throw new Error("同じ適用開始月の登録があります。別の月を指定してください。");
-      }
-
+      const sameRule = cashflowFindRuleSameKey(
+        safeData,
+        seriesId,
+        effectiveFrom
+      );
       const now = new Date().toISOString();
       const rule = {
-        id:createId(),
+        id:sameRule ? sameRule.id : createId(),
         seriesId,
         effectiveFrom,
         status:formState.status,
@@ -541,9 +540,41 @@ function cashflowUiRenderRuleForm(data,formState) {
         amount,
         day,
         memo,
-        createdAt:now,
+        createdAt:sameRule ? sameRule.createdAt : now,
         updatedAt:now
       };
+
+      if (sameRule) {
+        const backfill = cashflowPlanRulePaymentBackfill(safeData,rule);
+        let confirmationMessage = "定期登録を更新します。";
+
+        if (payment.paymentMethod === "カード") {
+          confirmationMessage += "既存の実績は変更しません。";
+        } else if (backfill.count > 0) {
+          confirmationMessage =
+            "定期登録を更新します。同じ定期支払いの既存実績" +
+            backfill.count +
+            "件についても、支払方法を" +
+            payment.paymentMethod +
+            "に変更します。金額・発生日などは変更しません。";
+        }
+
+        if (!window.confirm(confirmationMessage)) return;
+
+        const saved = saveCashflowData(nextData => {
+          const overwritten = cashflowApplyRuleOverwrite(nextData,rule);
+          nextData.cashflowRules = overwritten.cashflowRules;
+          nextData.cashflowRecords = overwritten.cashflowRecords;
+        });
+
+        appData = saved;
+        cashflowFormState = null;
+        cashflowSelectedTab = "rules";
+        showMessage("定期登録を更新しました。");
+        render();
+        return;
+      }
+
       const today = localDateString();
       const preview = previewCashflowRule(rule,safeData,today);
       const generated = generateCashflowRecords(today,{
