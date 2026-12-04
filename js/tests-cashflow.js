@@ -450,7 +450,7 @@ function registerCashflowTests(context) {
   });
 
   runTest("S15b⑪：保存不要のときは書き込みを行わない",() => {
-    const data = makeData([makeRule()],[
+    const data = makeData([makeRule()],[ 
       makeRecord()
     ]);
     const storage = makeFakeStorage(JSON.stringify(data));
@@ -957,4 +957,395 @@ function registerCashflowTests(context) {
     }
   }
 
+  runTest("S18-2①：同一キーの定期登録を検索",() => {
+    const first = makeRule({
+      id:"s18-rule-1",
+      seriesId:"s18-series-1",
+      effectiveFrom:"2026-01"
+    });
+    const second = makeRule({
+      id:"s18-rule-2",
+      seriesId:"s18-series-1",
+      effectiveFrom:"2026-03"
+    });
+    const data = makeData([first,second]);
+
+    assert(
+      cashflowFindRuleSameKey(data,"s18-series-1","2026-01").id === "s18-rule-1",
+      "同じシリーズ・適用開始月の登録を取得できません。"
+    );
+    assert(
+      cashflowFindRuleSameKey(data,"s18-series-1","2026-02") === null,
+      "異なる適用開始月の登録を同一キーとして扱っています。"
+    );
+    assert(
+      cashflowFindRuleSameKey(data,"s18-series-2","2026-01") === null,
+      "異なるシリーズの登録を同一キーとして扱っています。"
+    );
+  });
+
+  runTest("S18-2②：支払方法の補完対象件数と条件",() => {
+    const ruleS1 = makeRule({
+      id:"s18-rule-s1",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:"口座引落"
+    });
+    const ruleS2 = makeRule({
+      id:"s18-rule-s2",
+      seriesId:"S2",
+      effectiveFrom:"2026-02",
+      paymentMethod:"現金"
+    });
+    const records = [];
+
+    for (const month of [
+      "2026-01","2026-02","2026-03","2026-04","2026-05"
+    ]) {
+      records.push(makeRecord({
+        id:"s18-s1-" + month,
+        seriesId:"S1",
+        month,
+        date:month + "-05",
+        cancelled:month === "2026-03"
+      }));
+    }
+
+    for (const month of [
+      "2026-02","2026-03","2026-04"
+    ]) {
+      records.push(makeRecord({
+        id:"s18-s2-" + month,
+        seriesId:"S2",
+        month,
+        date:month + "-05"
+      }));
+    }
+
+    records.push(
+      makeRecord({
+        id:"s18-s1-already-set",
+        seriesId:"S1",
+        month:"2026-06",
+        date:"2026-06-05",
+        paymentMethod:"現金"
+      }),
+      makeRecord({
+        id:"s18-s1-single",
+        seriesId:"S1",
+        month:"2026-07",
+        date:"2026-07-05",
+        type:"単発"
+      }),
+      makeRecord({
+        id:"s18-other-series",
+        seriesId:"S3",
+        month:"2026-01",
+        date:"2026-01-05"
+      })
+    );
+
+    const data = makeData([ruleS1,ruleS2],records);
+    const s1Plan = cashflowPlanRulePaymentBackfill(data,ruleS1);
+    const s2Plan = cashflowPlanRulePaymentBackfill(data,ruleS2);
+    const cardPlan = cashflowPlanRulePaymentBackfill(
+      data,
+      {...ruleS1,paymentMethod:"カード"}
+    );
+    const unsetPlan = cashflowPlanRulePaymentBackfill(
+      data,
+      {...ruleS1,paymentMethod:null}
+    );
+
+    assert(s1Plan.count === 5 && s1Plan.records.length === 5,
+      "S1の対象件数が5件ではありません。");
+    assert(s2Plan.count === 3 && s2Plan.records.length === 3,
+      "S2の対象件数が3件ではありません。");
+    assert(s1Plan.records.some(record => record.cancelled),
+      "取消済みの定期実績が対象から除外されています。");
+    assert(cardPlan.count === 0 && cardPlan.records.length === 0,
+      "カードの場合に支払方法の補完対象が発生しています。");
+    assert(unsetPlan.count === 0 && unsetPlan.records.length === 0,
+      "支払方法未設定の場合に補完対象が発生しています。");
+    assert(!s1Plan.records.some(record =>
+      record.id === "s18-s1-already-set" ||
+      record.id === "s18-s1-single" ||
+      record.id === "s18-other-series"
+    ),"対象外の実績が補完対象に含まれています。");
+  });
+
+  runTest("S18-2③：上書きはルール属性を置換しID等を維持",() => {
+    const oldRule = makeRule({
+      id:"s18-overwrite-original",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:null,
+      createdAt:"2026-01-01T00:00:00.000Z",
+      updatedAt:"2026-01-02T00:00:00.000Z"
+    });
+    const records = [
+      makeRecord({
+        id:"s18-overwrite-record-1",
+        seriesId:"S1",
+        month:"2026-01",
+        date:"2026-01-05",
+        updatedAt:"2026-01-05T00:00:00.000Z"
+      }),
+      makeRecord({
+        id:"s18-overwrite-record-2",
+        seriesId:"S1",
+        month:"2026-02",
+        date:"2026-02-05",
+        cancelled:true,
+        updatedAt:"2026-02-05T00:00:00.000Z"
+      }),
+      makeRecord({
+        id:"s18-overwrite-record-3",
+        seriesId:"S2",
+        month:"2026-01",
+        date:"2026-01-05"
+      })
+    ];
+    const data = makeData([oldRule],records);
+    const before = JSON.stringify(data);
+    const recordBefore = data.cashflowRecords.map(record => ({...record}));
+    const updatedAt = "2026-12-04T00:00:00.000Z";
+    const incomingRule = makeRule({
+      id:"s18-overwrite-new-id",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      kind:"支出",
+      itemName:"架空の変更後食費",
+      category:"その他",
+      categoryId:"cfcat-支出-その他",
+      familyId:CASHFLOW_COMMON_FAMILY_ID,
+      paymentMethod:"口座引落",
+      cardId:null,
+      amount:90000,
+      day:10,
+      status:"有効",
+      memo:"上書き後",
+      createdAt:"2026-12-04T00:00:00.000Z",
+      updatedAt
+    });
+
+    const result = cashflowApplyRuleOverwrite(data,incomingRule);
+    const savedRule = result.cashflowRules[0];
+
+    assert(savedRule.id === oldRule.id &&
+      savedRule.seriesId === oldRule.seriesId &&
+      savedRule.effectiveFrom === oldRule.effectiveFrom &&
+      savedRule.createdAt === oldRule.createdAt,
+      "ルールのID・シリーズ・適用開始月・作成日時が維持されていません。");
+    assert(savedRule.updatedAt === updatedAt &&
+      savedRule.itemName === incomingRule.itemName &&
+      savedRule.category === incomingRule.category &&
+      savedRule.categoryId === incomingRule.categoryId &&
+      savedRule.familyId === incomingRule.familyId &&
+      savedRule.paymentMethod === incomingRule.paymentMethod &&
+      savedRule.cardId === incomingRule.cardId &&
+      savedRule.amount === incomingRule.amount &&
+      savedRule.day === incomingRule.day &&
+      savedRule.status === incomingRule.status &&
+      savedRule.memo === incomingRule.memo,
+      "上書き対象のルール属性が新しい内容に置き換わっていません。");
+
+    for (let i=0;i<result.cashflowRecords.length;i+=1) {
+      const after = result.cashflowRecords[i];
+      const beforeRecord = recordBefore[i];
+
+      if (beforeRecord.seriesId === "S1") {
+        assert(after.paymentMethod === "口座引落",
+          "対象の定期実績の支払方法が更新されていません。");
+        const comparable = {...after,paymentMethod:beforeRecord.paymentMethod};
+        assert(JSON.stringify(comparable) === JSON.stringify(beforeRecord),
+          "対象実績の支払方法以外の項目が変更されています。");
+      } else {
+        assert(JSON.stringify(after) === JSON.stringify(beforeRecord),
+          "対象外の実績が変更されています。");
+      }
+    }
+
+    assert(result.cashflowRecords[1].cancelled === true,
+      "取消済みの実績状態が維持されていません。");
+    assert(JSON.stringify(data) === before,
+      "上書き処理が入力データを変更しています。");
+  });
+
+  runTest("S18-2④：上書き保存はバックアップ後に本体へ1回書き込む",() => {
+    const oldRule = makeRule({
+      id:"s18-save-rule",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:null
+    });
+    const records = [
+      makeRecord({
+        id:"s18-save-record-1",
+        seriesId:"S1",
+        month:"2026-01",
+        date:"2026-01-05"
+      }),
+      makeRecord({
+        id:"s18-save-record-2",
+        seriesId:"S1",
+        month:"2026-02",
+        date:"2026-02-05",
+        cancelled:true
+      })
+    ];
+    const data = makeData([oldRule],records);
+    const raw = JSON.stringify(data);
+    const storage = makeFakeStorage(raw);
+    const incomingRule = makeRule({
+      id:"s18-save-new-id",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:"現金",
+      updatedAt:"2026-12-04T00:00:00.000Z"
+    });
+
+    const saved = saveCashflowData(nextData => {
+      Object.assign(
+        nextData,
+        cashflowApplyRuleOverwrite(nextData,incomingRule)
+      );
+    },storage);
+
+    validateData(saved);
+
+    assert(storage.getItem("pam2_pre_cashflow") === raw,
+      "上書き前のデータがpam2_pre_cashflowに保存されていません。");
+    assert(storage.writes.filter(key => key === STORAGE_KEY).length === 1,
+      "本体データへの書き込みが1回ではありません。");
+    assert(storage.writes.filter(key => key === "pam2_pre_cashflow").length === 1,
+      "バックアップへの書き込みが1回ではありません。");
+    assert(saved.cashflowRules[0].id === oldRule.id &&
+      saved.cashflowRecords.every(record =>
+        record.paymentMethod === "現金"
+      ),
+      "ルールと対象実績が同時に保存されていません。");
+
+    const assetFields = [
+      "accounts",
+      "snapshots",
+      "holdings",
+      "fxPositions",
+      "fxRates",
+      "fxSwapLedger",
+      "loans",
+      "loanSnapshots",
+      "contributionPlans",
+      "contributions",
+      "saleChecks",
+      "settings"
+    ];
+    for (const field of assetFields) {
+      assert(
+        JSON.stringify(saved[field]) === JSON.stringify(data[field]),
+        field + "が上書き保存で変更されています。"
+      );
+    }
+
+    const beforeSummary = calculateCashflowMonthlySummary(data,"2026-01");
+    const afterSummary = calculateCashflowMonthlySummary(saved,"2026-01");
+    assert(beforeSummary.expenseTotal === afterSummary.expenseTotal &&
+      beforeSummary.incomeTotal === afterSummary.incomeTotal &&
+      beforeSummary.balance === afterSummary.balance &&
+      JSON.stringify(beforeSummary.categories) ===
+        JSON.stringify(afterSummary.categories),
+      "支払方法の更新で金額集計が変わっています。");
+  });
+
+  runTest("S18-2⑤：バックアップ失敗・本体保存失敗時に元データを維持",() => {
+    const oldRule = makeRule({
+      id:"s18-failure-rule",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:null
+    });
+    const data = makeData([oldRule],[
+      makeRecord({
+        id:"s18-failure-record",
+        seriesId:"S1",
+        month:"2026-01",
+        date:"2026-01-05"
+      })
+    ]);
+    const raw = JSON.stringify(data);
+    const incomingRule = makeRule({
+      id:"s18-failure-new-id",
+      seriesId:"S1",
+      effectiveFrom:"2026-01",
+      paymentMethod:"口座引落",
+      updatedAt:"2026-12-04T00:00:00.000Z"
+    });
+    const update = nextData => {
+      Object.assign(
+        nextData,
+        cashflowApplyRuleOverwrite(nextData,incomingRule)
+      );
+    };
+
+    const backupFailure = makeFakeStorage(
+      raw,
+      "pam2_pre_cashflow"
+    );
+    assertThrows(() => saveCashflowData(update,backupFailure),
+      "バックアップ失敗がエラーになっていません。");
+    assert(backupFailure.getItem(STORAGE_KEY) === raw,
+      "バックアップ失敗時に本体データが変更されています。");
+
+    const mainFailure = makeFakeStorage(raw,STORAGE_KEY);
+    assertThrows(() => saveCashflowData(update,mainFailure),
+      "本体保存失敗がエラーになっていません。");
+    assert(mainFailure.getItem(STORAGE_KEY) === raw,
+      "本体保存失敗時に本体データが変更されています。");
+  });
+
+  runTest("S18-2⑥：初期データ・現在データで検索と対象計画が安全に動く",() => {
+    const initialData = createInitialData();
+    const initialBefore = JSON.stringify(initialData);
+    const initialRule = makeRule({
+      seriesId:"initial-test-series",
+      effectiveFrom:"2026-01",
+      paymentMethod:"口座引落"
+    });
+
+    assert(
+      cashflowFindRuleSameKey(
+        initialData,
+        initialRule.seriesId,
+        initialRule.effectiveFrom
+      ) === null,
+      "初期データに存在しない定期登録が見つかっています。"
+    );
+    assert(
+      cashflowPlanRulePaymentBackfill(initialData,initialRule).count === 0,
+      "初期データに存在しない実績が補完対象になっています。"
+    );
+    validateData(initialData);
+    assert(JSON.stringify(initialData) === initialBefore,
+      "初期データの検索・対象計画でデータが変更されています。");
+
+    const currentData = typeof appData !== "undefined" && appData
+      ? appData
+      : initialData;
+    const currentBefore = JSON.stringify(currentData);
+    const currentRule = currentData.cashflowRules[0] || initialRule;
+
+    cashflowFindRuleSameKey(
+      currentData,
+      currentRule.seriesId,
+      currentRule.effectiveFrom
+    );
+    cashflowPlanRulePaymentBackfill(currentData,{
+      ...currentRule,
+      paymentMethod:"口座引落"
+    });
+    validateData(currentData);
+
+    assert(JSON.stringify(currentData) === currentBefore,
+      "現在データの検索・対象計画でデータが変更されています。");
+  });
 }
