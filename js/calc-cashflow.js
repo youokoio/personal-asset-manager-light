@@ -153,6 +153,110 @@ function previewCashflowRule(rule,data,today) {
   };
 }
 
+/* ---------- 定期登録の上書き ---------- */
+
+function cashflowFindRuleSameKey(data,seriesId,effectiveFrom) {
+  if (!data || !Array.isArray(data.cashflowRules)) {
+    throw new Error("定期登録の照合対象が正しくありません。");
+  }
+
+  return data.cashflowRules.find(rule =>
+    rule &&
+    rule.seriesId === seriesId &&
+    rule.effectiveFrom === effectiveFrom
+  ) || null;
+}
+
+function cashflowPlanRulePaymentBackfill(data,rule) {
+  if (!data || !Array.isArray(data.cashflowRecords)) {
+    throw new Error("定期実績の補完対象が正しくありません。");
+  }
+
+  if (!rule ||
+      !["口座引落","現金"].includes(rule.paymentMethod)) {
+    return {
+      records:[],
+      count:0
+    };
+  }
+
+  const records = data.cashflowRecords.filter(record =>
+    record &&
+    record.type === "定期" &&
+    record.seriesId === rule.seriesId &&
+    record.month >= rule.effectiveFrom &&
+    record.paymentMethod === null
+  );
+
+  return {
+    records,
+    count:records.length
+  };
+}
+
+function cashflowApplyRuleOverwrite(data,rule) {
+  if (!data ||
+      !Array.isArray(data.cashflowRules) ||
+      !Array.isArray(data.cashflowRecords) ||
+      !rule) {
+    throw new Error("定期登録の上書き対象が正しくありません。");
+  }
+
+  const existingRule = cashflowFindRuleSameKey(
+    data,
+    rule.seriesId,
+    rule.effectiveFrom
+  );
+
+  if (!existingRule) {
+    throw new Error("上書き対象の定期登録が見つかりません。");
+  }
+
+  const nextData = JSON.parse(JSON.stringify(data));
+  const ruleIndex = nextData.cashflowRules.findIndex(item =>
+    item &&
+    item.seriesId === rule.seriesId &&
+    item.effectiveFrom === rule.effectiveFrom
+  );
+  const updatedRule = {
+    ...nextData.cashflowRules[ruleIndex],
+    updatedAt:rule.updatedAt
+  };
+  const replaceFields = [
+    "kind",
+    "itemName",
+    "category",
+    "categoryId",
+    "familyId",
+    "paymentMethod",
+    "cardId",
+    "amount",
+    "day",
+    "status",
+    "memo"
+  ];
+
+  for (const field of replaceFields) {
+    updatedRule[field] = rule[field];
+  }
+
+  nextData.cashflowRules[ruleIndex] = updatedRule;
+
+  const targetIds = new Set(
+    cashflowPlanRulePaymentBackfill(data,rule)
+      .records
+      .map(record => record.id)
+  );
+
+  nextData.cashflowRecords = nextData.cashflowRecords.map(record =>
+    targetIds.has(record.id)
+      ? {...record,paymentMethod:rule.paymentMethod}
+      : record
+  );
+
+  return nextData;
+}
+
 /* ---------- 収支の集計 ---------- */
 
 function calculateCashflowMonthlySummary(data,month) {
