@@ -468,3 +468,89 @@ function calculateCashflowMonthlySummaryWithCards(data,month) {
 
 calculateCashflowMonthlySummary =
   calculateCashflowMonthlySummaryWithCards;
+
+function calculateCashflowAnnualSummary(data,year) {
+  const yearNumber = Number(year);
+  if (!Number.isInteger(yearNumber) ||
+      yearNumber < 1 ||
+      String(yearNumber) !== String(year)) {
+    throw new Error("年次集計の指定が正しくありません。");
+  }
+
+  const months = [];
+  let incomeTotal = 0;
+  let expenseTotal = 0;
+  const categoryMap = new Map();
+  const familyMap = new Map();
+  const paymentMethodMap = new Map();
+
+  for (let monthNumber = 1; monthNumber <= 12; monthNumber += 1) {
+    const month = String(yearNumber).padStart(4,"0") + "-" +
+      String(monthNumber).padStart(2,"0");
+    const summary = calculateCashflowMonthlySummary(data,month);
+    months.push(summary);
+    if (!summary.hasRecords) continue;
+
+    incomeTotal += summary.incomeTotal;
+    expenseTotal += summary.expenseTotal;
+
+    for (const item of summary.categories) {
+      categoryMap.set(
+        item.category,
+        (categoryMap.get(item.category) || 0) + item.amount
+      );
+    }
+
+    for (const item of summary.familyTotals) {
+      if (!familyMap.has(item.familyId)) {
+        familyMap.set(item.familyId,{
+          familyId:item.familyId,
+          familyName:item.familyName,
+          sortOrder:item.sortOrder,
+          incomeTotal:0,
+          expenseTotal:0
+        });
+      }
+      const family = familyMap.get(item.familyId);
+      family.incomeTotal += item.incomeTotal;
+      family.expenseTotal += item.expenseTotal;
+    }
+
+    for (const item of summary.paymentMethodTotals) {
+      paymentMethodMap.set(
+        item.paymentMethod,
+        (paymentMethodMap.get(item.paymentMethod) || 0) + item.amount
+      );
+    }
+  }
+
+  const categories = Array.from(
+    categoryMap,
+    ([category,amount]) => ({category,amount})
+  ).sort((a,b) =>
+    b.amount - a.amount ||
+    a.category.localeCompare(b.category,"ja")
+  );
+
+  const familyTotals = Array.from(familyMap.values()).sort((a,b) =>
+    a.sortOrder - b.sortOrder ||
+    a.familyName.localeCompare(b.familyName,"ja")
+  );
+
+  const paymentMethodTotals = Array.from(
+    paymentMethodMap,
+    ([paymentMethod,amount]) => ({paymentMethod,amount})
+  );
+
+  return {
+    year:yearNumber,
+    hasRecords:months.some(item => item.hasRecords),
+    incomeTotal,
+    expenseTotal,
+    balance:incomeTotal - expenseTotal,
+    months,
+    categories,
+    familyTotals,
+    paymentMethodTotals
+  };
+}
