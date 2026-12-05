@@ -5,6 +5,8 @@
 let cashflowSelectedMonth = localDateString().slice(0,7);
 let cashflowSelectedTab = "monthly";
 let cashflowFormState = null;
+let cashflowSelectedSummaryMode = "monthly";
+let cashflowSelectedYear = Number(cashflowSelectedMonth.slice(0,4));
 
 function cashflowUiSafeData(data) {
   return {
@@ -51,6 +53,38 @@ function cashflowUiMonthControls(container,month) {
   container.appendChild(controls);
 }
 
+function cashflowUiSummaryModeToggle(container) {
+  const tabs = el("div","cashflow-tabs");
+  const items = [
+    {value:"monthly",label:"月次"},
+    {value:"annual",label:"年次"}
+  ];
+
+  for (const item of items) {
+    const button = makeButton(
+      item.label,
+      "cashflow-summary-mode",
+      item.value === cashflowSelectedSummaryMode ? "primary" : "secondary"
+    );
+    button.dataset.mode = item.value;
+    button.setAttribute(
+      "aria-pressed",
+      String(item.value === cashflowSelectedSummaryMode)
+    );
+    tabs.appendChild(button);
+  }
+
+  container.appendChild(tabs);
+}
+
+function cashflowUiYearControls(container,year) {
+  const controls = el("div","cashflow-month-controls");
+  controls.appendChild(makeButton("前年","cashflow-year-prev","secondary small"));
+  controls.appendChild(el("strong","","" + year + "年"));
+  controls.appendChild(makeButton("翌年","cashflow-year-next","secondary small"));
+  container.appendChild(controls);
+}
+
 function cashflowUiRenderTabs(root,tab) {
   const tabs = el("div","cashflow-tabs");
   const items = [
@@ -73,10 +107,107 @@ function cashflowUiRenderTabs(root,tab) {
   root.appendChild(tabs);
 }
 
-function cashflowUiRenderMonthly(data,month) {
+function cashflowUiRenderAnnual(data,year) {
   const safeData = cashflowUiSafeData(data);
   const section = el("section","card cashflow-monthly");
+  section.appendChild(el("h3","","年次収支"));
+  cashflowUiSummaryModeToggle(section);
+  cashflowUiYearControls(section,year);
+
+  const summary = calculateCashflowAnnualSummary(safeData,year);
+
+  if (!summary.hasRecords) {
+    section.appendChild(el("div","empty","記録なし"));
+  } else {
+    const metrics = el("div","cashflow-metrics");
+    cashflowUiAppendMetric(metrics,"年間収入",formatYen(summary.incomeTotal));
+    cashflowUiAppendMetric(metrics,"年間支出",formatYen(summary.expenseTotal));
+    cashflowUiAppendMetric(metrics,"年間収支差額",formatSignedYen(summary.balance));
+    section.appendChild(metrics);
+  }
+
+  const monthlyCard = el("section","cashflow-subsection");
+  monthlyCard.appendChild(el("h4","","月別推移"));
+
+  for (let index = 0; index < summary.months.length; index += 1) {
+    const month = summary.months[index];
+    const value = month.hasRecords
+      ? "収入 " + formatYen(month.incomeTotal) +
+        "／支出 " + formatYen(month.expenseTotal) +
+        "／収支差額 " + formatSignedYen(month.balance)
+      : "記録なし";
+    cashflowUiAppendMetric(
+      monthlyCard,
+      String(index + 1) + "月",
+      value
+    );
+  }
+
+  section.appendChild(monthlyCard);
+
+  const categoryCard = el("section","cashflow-subsection");
+  categoryCard.appendChild(el("h4","","分類別の支出"));
+  if (!summary.hasRecords || summary.categories.length === 0) {
+    categoryCard.appendChild(el("div","empty","支出の記録はありません。"));
+  } else {
+    for (const item of summary.categories) {
+      cashflowUiAppendMetric(
+        categoryCard,
+        item.category,
+        formatYen(item.amount)
+      );
+    }
+  }
+  section.appendChild(categoryCard);
+
+  const familyCard = el("section","cashflow-subsection");
+  familyCard.appendChild(el("h4","","家族別の収支"));
+  const familyRows = summary.familyTotals.filter(item =>
+    item.incomeTotal > 0 || item.expenseTotal > 0
+  );
+
+  if (!summary.hasRecords || familyRows.length === 0) {
+    familyCard.appendChild(el("div","empty","記録なし"));
+  } else {
+    for (const item of familyRows) {
+      cashflowUiAppendMetric(
+        familyCard,
+        item.familyName,
+        "収入 " + formatYen(item.incomeTotal) +
+          "／支出 " + formatYen(item.expenseTotal)
+      );
+    }
+  }
+  section.appendChild(familyCard);
+
+  const paymentCard = el("section","cashflow-subsection");
+  paymentCard.appendChild(el("h4","","支払方法別の支出"));
+  if (!summary.hasRecords || summary.paymentMethodTotals.length === 0) {
+    paymentCard.appendChild(el("div","empty","記録なし"));
+  } else {
+    for (const item of summary.paymentMethodTotals) {
+      cashflowUiAppendMetric(
+        paymentCard,
+        item.paymentMethod,
+        formatYen(item.amount)
+      );
+    }
+  }
+  section.appendChild(paymentCard);
+
+  return section;
+}
+
+function cashflowUiRenderMonthly(data,month) {
+  const safeData = cashflowUiSafeData(data);
+
+  if (cashflowSelectedSummaryMode === "annual") {
+    return cashflowUiRenderAnnual(safeData,cashflowSelectedYear);
+  }
+
+  const section = el("section","card cashflow-monthly");
   section.appendChild(el("h3","","月次収支"));
+  cashflowUiSummaryModeToggle(section);
   cashflowUiMonthControls(section,month);
 
   const summary = calculateCashflowMonthlySummary(safeData,month);
@@ -427,11 +558,30 @@ function cashflowUiHandleAction(button) {
     cashflowFormState = null;
     showMessage("");
     cashflowUiRenderCurrent();
+  } else if (action === "cashflow-summary-mode") {
+    const nextMode = button.dataset.mode;
+    if (nextMode === "annual" &&
+        cashflowSelectedSummaryMode !== "annual") {
+      cashflowSelectedYear = Number(cashflowSelectedMonth.slice(0,4));
+    }
+    cashflowSelectedSummaryMode = nextMode;
+    showMessage("");
+    cashflowUiRenderCurrent();
+  } else if (action === "cashflow-year-prev" ||
+             action === "cashflow-year-next") {
+    const offset = action === "cashflow-year-prev" ? -1 : 1;
+    const nextYear = cashflowSelectedYear + offset;
+    if (nextYear >= 1 && nextYear <= 9999) {
+      cashflowSelectedYear = nextYear;
+    }
+    showMessage("");
+    cashflowUiRenderCurrent();
   } else if (action === "cashflow-month-prev" || action === "cashflow-month-next") {
     cashflowSelectedMonth = cashflowUiShiftMonth(
       cashflowSelectedMonth,
       action === "cashflow-month-prev" ? -1 : 1
     );
+    cashflowSelectedYear = Number(cashflowSelectedMonth.slice(0,4));
     showMessage("");
     cashflowUiRenderCurrent();
   } else if (action === "cashflow-record-new") {
@@ -490,6 +640,7 @@ app.addEventListener("change",event => {
   if (!input) return;
   if (!isValidCashflowMonth(input.value)) return;
   cashflowSelectedMonth = input.value;
+  cashflowSelectedYear = Number(input.value.slice(0,4));
   showMessage("");
   cashflowUiRenderCurrent();
 });
