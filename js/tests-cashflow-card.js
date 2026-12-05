@@ -709,6 +709,120 @@ function registerCashflowCardTests(context) {
       "月次集計のために保存データへ架空のその他記録が追加されています。");
   });
 
+  runTest("S19①：年次集計の合計・月別・分類別・家族別・支払方法別",() => {
+    const data = makeCashflowCardTestData();
+    const personId = "cffam-test-person";
+
+    data.cashflowCardTotals.push(makeTotal(
+      "cfcard-rakuten",
+      "2026-12",
+      50000
+    ));
+
+    data.cashflowRecords = [
+      makeCashflowCardTestRecord({
+        id:"annual-income",
+        kind:"収入",
+        itemName:"架空給与",
+        category:"給与",
+        categoryId:"cfcat-収入-給与",
+        familyId:personId,
+        paymentMethod:"口座引落",
+        cardId:null,
+        amount:300000,
+        date:"2026-01-10"
+      }),
+      makeCashflowCardTestRecord({
+        id:"annual-january-cash",
+        itemName:"架空1月食費",
+        category:"食費",
+        categoryId:"cfcat-支出-食費",
+        familyId:CASHFLOW_COMMON_FAMILY_ID,
+        paymentMethod:"現金",
+        cardId:null,
+        amount:10000,
+        date:"2026-01-15"
+      }),
+      makeCashflowCardTestRecord({
+        id:"annual-december-card",
+        itemName:"架空12月カード利用",
+        amount:10000,
+        date:"2026-12-03"
+      }),
+      makeCashflowCardTestRecord({
+        id:"annual-december-cash",
+        itemName:"架空12月現金支出",
+        category:"食費",
+        categoryId:"cfcat-支出-食費",
+        familyId:CASHFLOW_COMMON_FAMILY_ID,
+        paymentMethod:"現金",
+        cardId:null,
+        amount:5000,
+        date:"2026-12-10"
+      })
+    ];
+
+    const summary = calculateCashflowAnnualSummary(data,2026);
+    const january = summary.months[0];
+    const february = summary.months[1];
+    const december = summary.months[11];
+    const personFamily = summary.familyTotals.find(item =>
+      item.familyId === personId
+    );
+    const commonFamily = summary.familyTotals.find(item =>
+      item.familyId === CASHFLOW_COMMON_FAMILY_ID
+    );
+    const payment = method => summary.paymentMethodTotals.find(item =>
+      item.paymentMethod === method
+    );
+    const categoryTotal = summary.categories.reduce(
+      (sum,item) => sum + item.amount,
+      0
+    );
+    const familyIncomeTotal = summary.familyTotals.reduce(
+      (sum,item) => sum + item.incomeTotal,
+      0
+    );
+    const familyExpenseTotal = summary.familyTotals.reduce(
+      (sum,item) => sum + item.expenseTotal,
+      0
+    );
+    const paymentTotal = summary.paymentMethodTotals.reduce(
+      (sum,item) => sum + item.amount,
+      0
+    );
+
+    assert(summary.hasRecords &&
+      summary.incomeTotal === 300000 &&
+      summary.expenseTotal === 65000 &&
+      summary.balance === 235000,
+      "年次の収入300,000円・支出65,000円・差引235,000円になっていません。");
+    assert(january.hasRecords &&
+      january.incomeTotal === 300000 &&
+      january.expenseTotal === 10000,
+      "1月の収入・支出が正しく集計されていません。");
+    assert(!february.hasRecords,
+      "記録のない2月が記録ありとして扱われています。");
+    assert(december.expenseTotal === 55000 &&
+      december.cardUnregisteredExpenseTotal === 40000,
+      "12月のカード未登録分40,000円を含む支出55,000円になっていません。");
+    assert(categoryTotal === 65000,
+      "年次の分類別合計が支出合計65,000円と一致していません。");
+    assert(personFamily &&
+      personFamily.incomeTotal === 300000 &&
+      personFamily.expenseTotal === 0 &&
+      commonFamily &&
+      commonFamily.incomeTotal === 0 &&
+      commonFamily.expenseTotal === 65000 &&
+      familyIncomeTotal === summary.incomeTotal &&
+      familyExpenseTotal === summary.expenseTotal,
+      "年次の家族別合計が収入・支出合計と一致していません。");
+    assert(payment("現金").amount === 15000 &&
+      payment("カード").amount === 50000 &&
+      paymentTotal === summary.expenseTotal,
+      "年次の支払方法別合計が支出合計65,000円と一致していません。");
+  });
+
   runTest("S17d2⑲：収支の変更で資産管理データを変更しない",() => {
     const data = makeCashflowCardTestData();
     const assetFields = [
