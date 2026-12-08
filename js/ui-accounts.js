@@ -391,6 +391,24 @@ function renderAccountDetail() {
 
   app.appendChild(renderAccountSettings(account));
 
+  const category = getCategory(account);
+  if (["bank","stock"].includes(category)) {
+    const historyEditButton = makeButton(
+      "履歴をまとめて編集",
+      "open-account-history-edit",
+      "secondary"
+    );
+    historyEditButton.addEventListener("click",() => {
+      accountHistoryEditAccountIdS20 = account.id;
+      render();
+    });
+    app.appendChild(historyEditButton);
+
+    if (accountHistoryEditAccountIdS20 === account.id) {
+      app.appendChild(renderAccountHistoryEditSectionS20(account));
+    }
+  }
+
   const historyCard = el("section","card");
   historyCard.appendChild(el("h3","","評価額履歴"));
 
