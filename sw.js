@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pam2-S20a-v2";
+const CACHE_NAME = "pam2-S20b-v1";
 const APP_FILES = [
   "./index.html",
   "./style.css",
@@ -51,6 +51,7 @@ const APP_FILES = [
   "./js/ui-loan.js",
   "./js/ui-losscut.js",
   "./js/ui-accounts.js",
+  "./js/ui-account-history-edit.js",
   "./js/ui-contrib-forms.js",
   "./js/ui-contrib-plans.js",
   "./js/ui-contrib.js",
