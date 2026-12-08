@@ -1,3 +1,4 @@
+
 "use strict";
 
 function runAllTests() {
@@ -125,6 +126,7 @@ function runAllTests() {
   registerSaleCheckTests(context);
   registerSaleCheckRenderTests(context);
   registerCashflowCardTests(context);
+  registerHistoryEditS20Tests(context);
 
   return results;
 }
