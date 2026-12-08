@@ -1,4 +1,3 @@
-
 "use strict";
 
 function registerHistoryEditS20Tests(context) {
@@ -471,5 +470,125 @@ function registerHistoryEditS20Tests(context) {
       "対象行もvalueとupdatedAt以外を変更してはいけません。");
     assert(JSON.stringify(after.filter(item => item.id !== "DUP-2")) ===
       beforeSiblings,"同じグループの他の2件を変更してはいけません。");
+  });
+
+  runTest("S20b 口座全体履歴：銀行口座の一覧と口座分離",() => {
+    const {data,bank1,bank2} = makeData();
+    const originalData = appData;
+
+    try {
+      appData = data;
+      const section = renderAccountHistoryEditSectionS20(bank1);
+      const rows = section.querySelectorAll(".history-edit-row");
+
+      assert(rows.length === 2,
+        "選択した銀行口座の履歴2件だけを表示する必要があります。");
+      assert(
+        rows[0].querySelector("h4").textContent.includes("2026-11-30"),
+        "新しい日付の履歴を先に表示する必要があります。"
+      );
+      assert(
+        rows[1].querySelector("h4").textContent.includes("2026-10-31"),
+        "古い日付の履歴を後に表示する必要があります。"
+      );
+      assert(!section.textContent.includes("B2"),
+        "別の銀行口座の履歴を表示してはいけません。");
+      assert(data.snapshots.some(item =>
+        item.accountId === bank2.id
+      ),"テスト用の別口座データが存在する必要があります。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20b 口座全体履歴：株式口座の編集項目",() => {
+    const {data,stock} = makeData();
+    const originalData = appData;
+
+    try {
+      appData = data;
+      const section = renderAccountHistoryEditSectionS20(stock);
+      const row = section.querySelector(".history-edit-row");
+      const fields = Array.from(row.querySelectorAll("[data-history-field]"))
+        .map(input => input.dataset.historyField);
+
+      for (const field of [
+        "value",
+        "effectivePrincipal",
+        "pnl",
+        "realizedPnlTotal",
+        "cash",
+        "memo"
+      ]) {
+        assert(fields.includes(field),
+          "株式口座の編集項目に" + field + "が必要です。");
+      }
+      assert(row.dataset.historyRecordId === "DUP-1" ||
+        row.dataset.historyRecordId === "DUP-2" ||
+        row.dataset.historyRecordId === "DUP-3",
+        "株式口座の履歴を表示する必要があります。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20b 口座全体履歴：エラー表示後も入力を保持",() => {
+    const {data,bank1} = makeData();
+    const originalData = appData;
+
+    try {
+      appData = data;
+      const section = renderAccountHistoryEditSectionS20(bank1);
+      const row = Array.from(section.querySelectorAll(".history-edit-row"))
+        .find(item => item.dataset.historyRecordId === "S20-B1-2");
+      const valueInput = row.querySelector('[data-history-field="value"]');
+
+      valueInput.value = "275000";
+      appendAccountHistoryEditErrorsS20(section,[
+        {
+          recordId:"S20-B1-2",
+          field:"value",
+          message:"評価額の入力を確認してください。"
+        }
+      ]);
+
+      assert(valueInput.value === "275000",
+        "エラー表示後も入力値を保持する必要があります。");
+      assert(row.querySelector(".history-edit-errors").textContent.includes(
+        "評価額の入力を確認してください。"
+      ),"エラー理由を該当行に表示する必要があります。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20b 口座全体履歴：保存後に表示値を更新",() => {
+    const {data,bank1} = makeData();
+    const originalData = appData;
+
+    try {
+      appData = data;
+      const storage = makeStorage(data);
+      const result = saveAccountHistoryEditFromUiS20(
+        bank1.id,
+        [snapshotChange("S20-B1-2",{value:"275000"})],
+        storage
+      );
+
+      assert(result.ok,"一括編集の保存に成功する必要があります。");
+      assert(appData.snapshots.find(item =>
+        item.id === "S20-B1-2"
+      ).value === 275000,"アプリ内データを保存後の値に更新する必要があります。");
+
+      const section = renderAccountHistoryEditSectionS20(bank1);
+      const row = Array.from(section.querySelectorAll(".history-edit-row"))
+        .find(item => item.dataset.historyRecordId === "S20-B1-2");
+      const valueInput = row.querySelector('[data-history-field="value"]');
+
+      assert(valueInput.value.replace(/,/g,"") === "275000",
+        "再描画後に保存した値を表示する必要があります。");
+    } finally {
+      appData = originalData;
+    }
   });
 }
