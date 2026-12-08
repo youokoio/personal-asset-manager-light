@@ -481,6 +481,7 @@ async function runTestsAndRender() {
     "./js/tests-cashflow.js",
     "./js/tests-cashflow-card-data.js",
     "./js/tests-cashflow-card.js",
+    "./js/tests-history-edit-s20.js",
     "./js/tests.js"
   ];
 
