@@ -472,25 +472,29 @@ function registerHistoryEditS20Tests(context) {
       beforeSiblings,"同じグループの他の2件を変更してはいけません。");
   });
 
-  runTest("S20b 口座全体履歴：銀行口座の一覧と口座分離",() => {
+  runTest("S20b 表形式：銀行口座の履歴を日付順に表示し、口座を分離",() => {
     const {data,bank1,bank2} = makeData();
     const originalData = appData;
 
     try {
       appData = data;
+      accountHistoryEditStateS20 = {
+        accountId:bank1.id,
+        changes:new Map(),
+        errors:[],
+        message:""
+      };
       const section = renderAccountHistoryEditSectionS20(bank1);
       const rows = section.querySelectorAll(".history-edit-row");
 
       assert(rows.length === 2,
-        "選択した銀行口座の履歴2件だけを表示する必要があります。");
-      assert(
-        rows[0].querySelector("h4").textContent.includes("2026-11-30"),
-        "新しい日付の履歴を先に表示する必要があります。"
-      );
-      assert(
-        rows[1].querySelector("h4").textContent.includes("2026-10-31"),
-        "古い日付の履歴を後に表示する必要があります。"
-      );
+        "選択した銀行口座の履歴2行だけを表示する必要があります。");
+      assert(rows[0].dataset.historyRecordId === "S20-B1-2",
+        "新しい日付の履歴を先に表示する必要があります。");
+      assert(rows[1].dataset.historyRecordId === "S20-B1-1",
+        "古い日付の履歴を後に表示する必要があります。");
+      assert(section.querySelector(".account-history-edit-table"),
+        "FX履歴と同じ表形式で表示する必要があります。");
       assert(!section.textContent.includes("B2"),
         "別の銀行口座の履歴を表示してはいけません。");
       assert(data.snapshots.some(item =>
@@ -501,18 +505,25 @@ function registerHistoryEditS20Tests(context) {
     }
   });
 
-  runTest("S20b 口座全体履歴：株式口座の編集項目",() => {
+  runTest("S20b 表形式：株式口座の編集列",() => {
     const {data,stock} = makeData();
     const originalData = appData;
 
     try {
       appData = data;
+      accountHistoryEditStateS20 = {
+        accountId:stock.id,
+        changes:new Map(),
+        errors:[],
+        message:""
+      };
       const section = renderAccountHistoryEditSectionS20(stock);
       const row = section.querySelector(".history-edit-row");
       const fields = Array.from(row.querySelectorAll("[data-history-field]"))
-        .map(input => input.dataset.historyField);
+        .map(cell => cell.dataset.historyField);
 
       for (const field of [
+        "asOfDate",
         "value",
         "effectivePrincipal",
         "pnl",
@@ -521,7 +532,7 @@ function registerHistoryEditS20Tests(context) {
         "memo"
       ]) {
         assert(fields.includes(field),
-          "株式口座の編集項目に" + field + "が必要です。");
+          "株式口座の表に" + field + "列が必要です。");
       }
       assert(row.dataset.historyRecordId === "DUP-1" ||
         row.dataset.historyRecordId === "DUP-2" ||
@@ -532,18 +543,29 @@ function registerHistoryEditS20Tests(context) {
     }
   });
 
-  runTest("S20b 口座全体履歴：エラー表示後も入力を保持",() => {
+  runTest("S20b 表形式：編集値とエラーを該当セルに表示",() => {
     const {data,bank1} = makeData();
     const originalData = appData;
 
     try {
       appData = data;
+      accountHistoryEditStateS20 = {
+        accountId:bank1.id,
+        changes:new Map(),
+        errors:[],
+        message:""
+      };
+      const snapshot = data.snapshots.find(item =>
+        item.id === "S20-B1-2"
+      );
+      setAccountHistoryEditPendingValueS20(snapshot,"value","275000");
       const section = renderAccountHistoryEditSectionS20(bank1);
       const row = Array.from(section.querySelectorAll(".history-edit-row"))
         .find(item => item.dataset.historyRecordId === "S20-B1-2");
-      const valueInput = row.querySelector('[data-history-field="value"]');
+      const valueCell = row.querySelector('[data-history-field="value"]');
 
-      valueInput.value = "275000";
+      assert(valueCell.textContent.replace(/,/g,"").includes("275000"),
+        "編集した値を表のセルに表示する必要があります。");
       appendAccountHistoryEditErrorsS20(section,[
         {
           recordId:"S20-B1-2",
@@ -552,22 +574,28 @@ function registerHistoryEditS20Tests(context) {
         }
       ]);
 
-      assert(valueInput.value === "275000",
-        "エラー表示後も入力値を保持する必要があります。");
-      assert(row.querySelector(".history-edit-errors").textContent.includes(
-        "評価額の入力を確認してください。"
-      ),"エラー理由を該当行に表示する必要があります。");
+      assert(valueCell.querySelector(".fx-history-cell-error").textContent
+        .includes("評価額の入力を確認してください。"),
+        "エラー理由を該当セルに表示する必要があります。");
+      assert(valueCell.textContent.replace(/,/g,"").includes("275000"),
+        "エラー表示後も編集値を保持する必要があります。");
     } finally {
       appData = originalData;
     }
   });
 
-  runTest("S20b 口座全体履歴：保存後に表示値を更新",() => {
+  runTest("S20b 表形式：保存後にセルの表示値を更新",() => {
     const {data,bank1} = makeData();
     const originalData = appData;
 
     try {
       appData = data;
+      accountHistoryEditStateS20 = {
+        accountId:bank1.id,
+        changes:new Map(),
+        errors:[],
+        message:""
+      };
       const storage = makeStorage(data);
       const result = saveAccountHistoryEditFromUiS20(
         bank1.id,
@@ -583,9 +611,9 @@ function registerHistoryEditS20Tests(context) {
       const section = renderAccountHistoryEditSectionS20(bank1);
       const row = Array.from(section.querySelectorAll(".history-edit-row"))
         .find(item => item.dataset.historyRecordId === "S20-B1-2");
-      const valueInput = row.querySelector('[data-history-field="value"]');
+      const valueCell = row.querySelector('[data-history-field="value"]');
 
-      assert(valueInput.value.replace(/,/g,"") === "275000",
+      assert(valueCell.textContent.replace(/,/g,"").includes("275000"),
         "再描画後に保存した値を表示する必要があります。");
     } finally {
       appData = originalData;
