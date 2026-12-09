@@ -619,4 +619,181 @@ function registerHistoryEditS20Tests(context) {
       appData = originalData;
     }
   });
+
+  runTest("S20c 22-5：商品別一覧は選択口座だけを別表に表示",() => {
+    const {data,stock} = makeData();
+    const otherStock = data.accounts.find(item => item.name === "楽天証券");
+    data.holdings.push({
+      id:"S20-OTHER-HOLDING",accountId:otherStock.id,asOfDate:"2026-11-30",
+      name:"別口座の商品",wrapper:"NISA成長",kind:"投信",value:999999,
+      quantity:1,costBasis:900000,pnl:99999,memo:"別口座"
+    });
+    const originalData = appData;
+    try {
+      appData = data;
+      accountHistoryEditStateS20 = {accountId:stock.id,changes:new Map(),errors:[],message:""};
+      const section = renderAccountHistoryEditSectionS20(stock);
+      const table = section.querySelector(".account-history-holdings-table");
+      const rows = table.querySelectorAll("tbody .history-edit-row");
+      assert(rows.length === 2,"選択口座の商品別2件だけを表示する必要があります。");
+      assert(!table.textContent.includes("別口座の商品"),"別口座の商品を混ぜてはいけません。");
+      const fields = Array.from(rows[0].querySelectorAll("[data-history-field]"))
+        .map(cell => cell.dataset.historyField);
+      for (const field of ["value","costBasis","pnl","quantity","kind","memo"]) {
+        assert(fields.includes(field),"商品別表に" + field + "列が必要です。");
+      }
+      assert(!rows[0].querySelector('[data-history-field="name"]') &&
+        !rows[0].querySelector('[data-history-field="wrapper"]'),
+        "既存行の商品名とwrapperは編集できてはいけません。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20c 22-5：既存商品の評価額を編集して保存",() => {
+    const {data,stock} = makeData();
+    const originalData = appData;
+    try {
+      appData = data;
+      accountHistoryEditStateS20 = {accountId:stock.id,changes:new Map(),errors:[],message:""};
+      const holding = data.holdings.find(item => item.id === "S20-K1-A");
+      setAccountHistoryEditPendingValueS20(holding,"value","125000");
+      const section = renderAccountHistoryEditSectionS20(stock);
+      const row = Array.from(section.querySelectorAll(".account-history-holdings-table .history-edit-row"))
+        .find(item => item.dataset.historyRecordId === holding.id);
+      assert(row.querySelector('[data-history-field="value"]').textContent.replace(/,/g,"").includes("125000"),
+        "編集した評価額を商品別表に表示する必要があります。");
+      const changes = collectAccountHistoryEditChangesS20(section);
+      assert(changes.length === 1 && changes[0].collection === "holdings",
+        "既存商品の変更をholdingsとして収集する必要があります。");
+      const {result} = save(data,stock.id,changes);
+      assert(result.ok,"既存商品の評価額を保存できる必要があります。");
+      const updated = result.data.holdings.find(item => item.id === holding.id);
+      assert(updated.value === 125000 && updated.updatedAt === saveTime,
+        "評価額とupdatedAtを更新する必要があります。");
+      assert(updated.name === holding.name && updated.wrapper === holding.wrapper &&
+        updated.asOfDate === holding.asOfDate,
+        "商品名・wrapper・対象日は維持する必要があります。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20c 22-5：口座全体と商品別の追加行に同じ対象日を渡す",() => {
+    const {data,stock} = makeData();
+    const originalData = appData;
+    try {
+      appData = data;
+      accountHistoryEditStateS20 = {accountId:stock.id,changes:new Map(),errors:[],message:""};
+      const section = renderAccountHistoryEditSectionS20(stock);
+      section.querySelector("[data-history-shared-date]").value = "2026-12-31";
+      const snapshotRow = createAccountHistoryEditNewRowS20(stock);
+      section.querySelector(".account-history-edit-table tbody").appendChild(snapshotRow);
+      snapshotRow.querySelector('input[data-history-field="value"]').value = "350000";
+      const holdingRow = createAccountHistoryHoldingNewRowS20();
+      section.querySelector(".account-history-holdings-table tbody").appendChild(holdingRow);
+      const values = {
+        name:"商品C",wrapper:"iDeCo",kind:"投信",value:"120000",
+        quantity:"12",costBasis:"100000",pnl:"20000",memo:""
+      };
+      for (const [field,value] of Object.entries(values)) {
+        holdingRow.querySelector('input[data-history-field="' + field + '"]').value = value;
+      }
+      const changes = collectAccountHistoryEditChangesS20(section);
+      assert(changes.length === 2,"口座全体1行と商品別1行を収集する必要があります。");
+      const snapshot = changes.find(item => item.collection === "snapshots");
+      const holding = changes.find(item => item.collection === "holdings");
+      assert(snapshot && holding,"snapshotsとholdingsを分けて収集する必要があります。");
+      assert(snapshot.fields.asOfDate === "2026-12-31" &&
+        holding.fields.asOfDate === "2026-12-31",
+        "両方の追加行に共通の対象日を設定する必要があります。");
+      const {result} = save(data,stock.id,changes);
+      assert(result.ok,"口座全体と商品別を同時に保存できる必要があります。");
+      const savedSnapshot = result.data.snapshots.find(item =>
+        item.accountId === stock.id && item.asOfDate === "2026-12-31"
+      );
+      const savedHolding = result.data.holdings.find(item =>
+        item.accountId === stock.id && item.asOfDate === "2026-12-31" &&
+        item.name === "商品C"
+      );
+      assert(savedSnapshot.value === 350000 && savedHolding.value === 120000,
+        "口座全体と商品別の手入力値をそれぞれ保存する必要があります。");
+      assert(savedSnapshot.value !== savedHolding.value,
+        "口座全体のvalueを商品別から計算してはいけません。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
+  runTest("S20c 22-9-6：既存holdings35件を保持して同時追加",() => {
+    const {data,stock} = makeData();
+    data.snapshots = data.snapshots.filter(item => item.accountId !== stock.id);
+    data.snapshots.push({
+      id:"S20-K1-SNAPSHOT",accountId:stock.id,asOfDate:"2026-11-30",
+      recordedAt:"2026-11-30T12:00:00.000Z",value:300000,
+      cumulativeInvested:null,effectivePrincipal:300000,pnl:0,
+      realizedPnlTotal:null,realizedPnlDaily:null,cash:null,swapTotal:null,
+      requiredMargin:null,principal:null,memo:"口座全体",
+      createdAt:"2026-11-30T12:00:00.000Z",updatedAt:"2026-11-30T12:00:00.000Z"
+    });
+    for (let index = 0; index < 33; index += 1) {
+      data.holdings.push({
+        id:"S20-K1-EXTRA-" + index,accountId:stock.id,asOfDate:"2026-11-30",
+        name:"既存商品" + index,wrapper:"iDeCo",kind:"投信",
+        recordedAt:"2026-11-30T12:00:00.000Z",
+        createdAt:"2026-11-30T12:00:00.000Z",
+        updatedAt:"2026-11-30T12:00:00.000Z",
+        quantity:index + 1,costBasis:100000 + index,value:110000 + index,
+        pnl:10000,memo:"既存"
+      });
+    }
+    const existing = data.holdings.filter(item => item.accountId === stock.id)
+      .map(item => JSON.parse(JSON.stringify(item)));
+    assert(existing.length === 35,"保存前の既存holdingsは35件である必要があります。");
+    const {result} = save(data,stock.id,[
+      snapshotAdd({
+        asOfDate:"2026-12-31",value:"350000",
+        effectivePrincipal:"300000",pnl:"50000"
+      }),
+      holdingAdd({
+        asOfDate:"2026-12-31",name:"新商品C",wrapper:"iDeCo",
+        kind:"投信",value:"120000"
+      }),
+      holdingAdd({
+        asOfDate:"2026-12-31",name:"新商品D",wrapper:"iDeCo",
+        kind:"投信",value:"80000"
+      })
+    ]);
+    assert(result.ok,"口座全体1件と商品別2件を同時追加できる必要があります。");
+    const afterExisting = result.data.holdings
+      .filter(item => existing.some(before => before.id === item.id));
+    assert(afterExisting.length === 35,"既存holdings35件をすべて残す必要があります。");
+    assert(JSON.stringify(afterExisting) === JSON.stringify(existing),
+      "既存holdings35件の内容を変更してはいけません。");
+    assert(result.data.holdings.filter(item => item.accountId === stock.id).length === 37,
+      "holdingsは35+2=37件になる必要があります。");
+    assert(result.data.snapshots.filter(item => item.accountId === stock.id).length === 2,
+      "snapshotsは既存1+1=2件になる必要があります。");
+    const addedSnapshot = result.data.snapshots.find(item =>
+      item.accountId === stock.id && item.asOfDate === "2026-12-31"
+    );
+    assert(addedSnapshot.value === 350000 &&
+      addedSnapshot.value !== 120000 + 80000,
+      "口座全体のvalueは手入力の350,000円を保持し、商品別合計から計算してはいけません。");
+  });
+
+  runTest("S20c 22-5：同じ口座・日付・商品名・wrapperの追加を拒否",() => {
+    const {data,stock} = makeData();
+    const {storage,result} = save(data,stock.id,[
+      holdingAdd({
+        asOfDate:"2026-11-30",name:"商品A",wrapper:"iDeCo",
+        kind:"投信",value:"120000"
+      })
+    ]);
+    assert(!result.ok && result.errors.length > 0,
+      "既存商品と同じ識別項目の追加をエラーにする必要があります。");
+    assert(storage.calls.filter(item => item.key === "pam2").length === 0,
+      "重複エラー時は保存してはいけません。");
+  });
+
 }
