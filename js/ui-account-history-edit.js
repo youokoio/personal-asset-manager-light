@@ -393,6 +393,7 @@ function renderAccountHistoryEditSectionS20(account) {
     row.dataset.historyRecordId = snapshot.id;
     const dateCell = document.createElement("td");
     dateCell.className = "fx-history-date-cell";
+    dateCell.dataset.historyField = "asOfDate";
     dateCell.textContent = formatDateWithWeekday(snapshot.asOfDate);
     row.appendChild(dateCell);
     for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[category]) {
