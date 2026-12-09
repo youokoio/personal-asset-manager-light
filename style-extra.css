@@ -719,3 +719,62 @@
     grid-row:1;
   }
 }
+
+/* ---------- S20b 口座別履歴一括編集 ---------- */
+.account-history-edit-table .fx-history-cell-value {
+  display:block;
+  min-width:100px;
+  min-height:20px;
+  text-align:inherit;
+}
+
+.account-history-edit-table td[data-history-field] {
+  cursor:pointer;
+}
+
+.account-history-edit-table td[data-history-field]:focus {
+  outline:2px solid var(--blue);
+  outline-offset:-2px;
+}
+
+.account-history-edit-table .fx-history-cell-input {
+  box-sizing:border-box;
+  width:100%;
+  min-width:100px;
+  min-height:32px;
+  padding:5px 6px;
+  border:1px solid var(--blue);
+  border-radius:4px;
+  background:#fff;
+  font-size:16px;
+  text-align:inherit;
+}
+
+.account-history-edit-new-row td {
+  background:#f3f7fb;
+}
+
+.account-history-edit-new-row .fx-history-date-cell input {
+  box-sizing:border-box;
+  width:100%;
+  min-width:10em;
+  min-height:32px;
+  font-size:14px;
+}
+
+.account-history-edit-new-row td[data-history-field] {
+  min-width:105px;
+}
+
+.account-history-edit-table .fx-history-cell-invalid {
+  background:#fff0f0;
+}
+
+.account-history-edit-table .fx-history-cell-error {
+  min-width:130px;
+  margin-top:5px;
+  color:#a32626;
+  font-size:11px;
+  line-height:1.4;
+  white-space:normal;
+}
