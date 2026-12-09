@@ -4,6 +4,12 @@
 
 let accountHistoryEditAccountIdS20 = null;
 let accountHistoryEditRowSequenceS20 = 0;
+let accountHistoryEditStateS20 = {
+  accountId:null,
+  changes:new Map(),
+  errors:[],
+  message:""
+};
 
 const ACCOUNT_HISTORY_EDIT_FIELDS_S20 = {
   bank:[
@@ -20,69 +26,173 @@ const ACCOUNT_HISTORY_EDIT_FIELDS_S20 = {
   ]
 };
 
-function createAccountHistoryEditFieldS20(
-  row,
-  rowKey,
-  field,
-  label,
-  value,
-  type
-) {
-  const inputName = "history-" + rowKey + "-" + field;
-  const wrapper = type === "text"
-    ? makeField(label,inputName,value ?? "",{textarea:true})
-    : makeNumericField(label,inputName,value ?? "",{});
-
-  const input = wrapper.querySelector("input,textarea");
-  input.dataset.historyField = field;
-  input.dataset.originalValue = value === null ||
-    value === undefined
-      ? ""
-      : String(value).replace(/,/g,"").trim();
-
-  row.appendChild(wrapper);
-  return input;
+function getAccountHistoryEditPendingFieldsS20(recordId) {
+  return accountHistoryEditStateS20.changes.get(recordId) || {};
 }
 
-function createAccountHistoryEditRowS20(
-  account,
-  snapshot,
-  rowKey,
-  isNew
-) {
-  const category = getCategory(account);
-  const row = el("section","card history-edit-row");
-  row.dataset.historyRowKey = rowKey;
-  row.dataset.historyAction = isNew ? "add" : "update";
+function getAccountHistoryEditPendingValueS20(snapshot,field) {
+  const fields = getAccountHistoryEditPendingFieldsS20(snapshot.id);
+  return Object.prototype.hasOwnProperty.call(fields,field)
+    ? fields[field]
+    : snapshot[field];
+}
 
-  if (!isNew) {
-    row.dataset.historyRecordId = snapshot.id;
-    row.appendChild(el(
-      "h4",
-      "",
-      "対象日：" + formatDateWithWeekday(snapshot.asOfDate)
-    ));
+function setAccountHistoryEditPendingValueS20(snapshot,field,rawValue) {
+  const fields = {
+    ...getAccountHistoryEditPendingFieldsS20(snapshot.id)
+  };
+  const definition = ACCOUNT_HISTORY_EDIT_FIELDS_S20[
+    getCategory(appData.accounts.find(item => item.id === snapshot.accountId))
+  ].find(item => item.field === field);
+  const originalValue = snapshot[field] ?? null;
+  const normalized = definition && definition.type === "number"
+    ? normalizeAccountHistoryNumberS20(rawValue)
+    : {value:rawValue,error:null};
+
+  if (!normalized.error && normalized.value === originalValue) {
+    delete fields[field];
   } else {
-    const dateField = makeField(
-      "対象日",
-      "history-" + rowKey + "-asOfDate",
-      "",
-      {type:"date",required:true}
-    );
-    const dateInput = dateField.querySelector("input");
-    dateInput.dataset.historyField = "asOfDate";
-    row.appendChild(dateField);
+    fields[field] = rawValue;
   }
 
-  for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[category]) {
-    createAccountHistoryEditFieldS20(
-      row,
-      rowKey,
-      item.field,
-      item.label,
-      isNew ? "" : snapshot[item.field],
-      item.type
-    );
+  if (Object.keys(fields).length) {
+    accountHistoryEditStateS20.changes.set(snapshot.id,fields);
+  } else {
+    accountHistoryEditStateS20.changes.delete(snapshot.id);
+  }
+  accountHistoryEditStateS20.errors = [];
+  accountHistoryEditStateS20.message = "";
+}
+
+function getAccountHistoryEditChangedCellCountS20() {
+  let count = 0;
+  for (const fields of accountHistoryEditStateS20.changes.values()) {
+    count += Object.keys(fields).length;
+  }
+  return count;
+}
+
+function renderAccountHistoryEditCellS20(snapshot,field,definition) {
+  const cell = document.createElement("td");
+  const pending = getAccountHistoryEditPendingValueS20(snapshot,field);
+  const originalValue = snapshot[field] ?? null;
+  const normalized = definition.type === "number"
+    ? normalizeAccountHistoryNumberS20(pending)
+    : {value:pending,error:null};
+  const changed = normalized.error || normalized.value !== originalValue;
+
+  cell.dataset.historyRecordId = snapshot.id;
+  cell.dataset.historyField = field;
+  if (changed) cell.classList.add("fx-history-cell-dirty");
+
+  const display = el(
+    "span",
+    "fx-history-cell-value",
+    pending === null || pending === undefined
+      ? ""
+      : definition.type === "number" && !normalized.error
+        ? formatInputNumber(normalized.value)
+        : String(pending)
+  );
+  cell.appendChild(display);
+  cell.tabIndex = 0;
+  cell.setAttribute("role","button");
+  cell.setAttribute("aria-label",definition.label + "を編集");
+
+  const edit = () => {
+    if (cell.querySelector("input")) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = definition.type === "number" ? "decimal" : "text";
+    input.autocomplete = "off";
+    input.className = "fx-history-cell-input";
+    input.value = pending === null || pending === undefined
+      ? ""
+      : String(pending);
+    input.setAttribute("aria-label",definition.label + "を編集");
+    const scroll = cell.closest(".fx-history-table-wrap");
+    const scrollLeft = scroll ? scroll.scrollLeft : null;
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+    let cancelled = false;
+
+    const finish = () => {
+      if (!cell.contains(input)) return;
+      if (!cancelled) {
+        setAccountHistoryEditPendingValueS20(
+          snapshot,
+          field,
+          input.value
+        );
+      }
+      const updatedCell = renderAccountHistoryEditCellS20(
+        snapshot,
+        field,
+        definition
+      );
+      cell.replaceWith(updatedCell);
+      const toolbar = app.querySelector(".account-history-edit-toolbar");
+      if (toolbar) {
+        toolbar.replaceWith(renderAccountHistoryEditToolbarS20());
+      }
+      if (scroll && scrollLeft !== null) scroll.scrollLeft = scrollLeft;
+    };
+
+    input.addEventListener("keydown",event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        input.blur();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        cancelled = true;
+        input.blur();
+      }
+    });
+    input.addEventListener("blur",finish,{once:true});
+  };
+
+  cell.addEventListener("click",edit);
+  cell.addEventListener("keydown",event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      edit();
+    }
+  });
+  return cell;
+}
+
+function createAccountHistoryEditNewRowS20(account) {
+  accountHistoryEditRowSequenceS20 += 1;
+  const rowKey = "new-" + accountHistoryEditRowSequenceS20;
+  const row = document.createElement("tr");
+  row.className = "history-edit-row account-history-edit-new-row";
+  row.dataset.historyRowKey = rowKey;
+  row.dataset.historyAction = "add";
+
+  const dateCell = document.createElement("td");
+  dateCell.className = "fx-history-date-cell";
+  dateCell.dataset.historyField = "asOfDate";
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.required = true;
+  dateInput.dataset.historyField = "asOfDate";
+  dateInput.setAttribute("aria-label","追加する履歴の対象日");
+  dateCell.appendChild(dateInput);
+  row.appendChild(dateCell);
+
+  for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[getCategory(account)]) {
+    const cell = document.createElement("td");
+    cell.dataset.historyField = item.field;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = item.type === "number" ? "decimal" : "text";
+    input.autocomplete = "off";
+    input.className = "fx-history-cell-input";
+    input.dataset.historyField = item.field;
+    input.setAttribute("aria-label",item.label + "（追加行）");
+    cell.appendChild(input);
+    row.appendChild(cell);
   }
 
   return row;
@@ -90,49 +200,31 @@ function createAccountHistoryEditRowS20(
 
 function collectAccountHistoryEditChangesS20(section) {
   const changes = [];
-
-  for (const row of section.querySelectorAll(".history-edit-row")) {
-    const action = row.dataset.historyAction;
-    const fields = {};
-
-    for (const input of row.querySelectorAll(
-      "[data-history-field]"
-    )) {
-      const field = input.dataset.historyField;
-      const rawValue = input.value;
-
-      if (action === "add") {
-        fields[field] = rawValue;
-        continue;
-      }
-
-      const normalizedRaw = input.tagName === "TEXTAREA"
-        ? rawValue
-        : rawValue.replace(/,/g,"").trim();
-      const originalValue = input.dataset.originalValue ?? "";
-
-      if (normalizedRaw !== originalValue) {
-        fields[field] = rawValue;
-      }
-    }
-
-    if (action === "add") {
-      changes.push({
-        collection:"snapshots",
-        action:"add",
-        id:row.dataset.historyRowKey,
-        fields
-      });
-    } else if (Object.keys(fields).length > 0) {
+  for (const [id,fields] of accountHistoryEditStateS20.changes.entries()) {
+    if (Object.keys(fields).length) {
       changes.push({
         collection:"snapshots",
         action:"update",
-        id:row.dataset.historyRecordId,
-        fields
+        id,
+        fields:{...fields}
       });
     }
   }
 
+  for (const row of section.querySelectorAll(
+    '.account-history-edit-new-row[data-history-action="add"]'
+  )) {
+    const fields = {};
+    for (const input of row.querySelectorAll("[data-history-field]")) {
+      fields[input.dataset.historyField] = input.value;
+    }
+    changes.push({
+      collection:"snapshots",
+      action:"add",
+      id:row.dataset.historyRowKey,
+      fields
+    });
+  }
   return changes;
 }
 
@@ -140,43 +232,37 @@ function appendAccountHistoryEditErrorsS20(section,errors) {
   section.querySelectorAll(".history-edit-errors").forEach(item =>
     item.remove()
   );
-
-  const grouped = new Map();
+  section.querySelectorAll(".fx-history-cell-invalid").forEach(item =>
+    item.classList.remove("fx-history-cell-invalid")
+  );
 
   for (const error of errors) {
-    const key = error.recordId || "";
-    if (!grouped.has(key)) grouped.set(key,[]);
-    grouped.get(key).push(error.message);
-  }
-
-  for (const row of section.querySelectorAll(".history-edit-row")) {
-    const key = row.dataset.historyAction === "add"
-      ? row.dataset.historyRowKey
-      : row.dataset.historyRecordId;
-    const messages = grouped.get(key) || [];
-
-    if (!messages.length) continue;
-
-    const errorBox = el("div","error history-edit-errors");
-    errorBox.textContent = messages.join(" ");
-    row.appendChild(errorBox);
+    const row = Array.from(section.querySelectorAll(".history-edit-row"))
+      .find(item =>
+        item.dataset.historyRecordId === error.recordId ||
+        item.dataset.historyRowKey === error.recordId
+      );
+    if (!row) continue;
+    const cell = error.field
+      ? row.querySelector('[data-history-field="' + error.field + '"]')
+      : null;
+    const target = cell || row;
+    target.classList.add("fx-history-cell-invalid");
+    const errorBox = el("div","fx-history-cell-error",error.message);
+    target.appendChild(errorBox);
   }
 
   const generalErrors = errors.filter(error => !error.recordId);
   if (generalErrors.length) {
-    const errorBox = el("div","error history-edit-errors");
-    errorBox.textContent = generalErrors.map(item =>
-      item.message
-    ).join(" ");
-    section.prepend(errorBox);
+    section.prepend(el(
+      "div",
+      "error history-edit-errors",
+      generalErrors.map(item => item.message).join(" ")
+    ));
   }
 }
 
-function saveAccountHistoryEditFromUiS20(
-  accountId,
-  changes,
-  storage
-) {
+function saveAccountHistoryEditFromUiS20(accountId,changes,storage) {
   const result = saveAccountHistoryEditsS20(
     appData,
     accountId,
@@ -184,26 +270,90 @@ function saveAccountHistoryEditFromUiS20(
     storage,
     new Date().toISOString()
   );
-
-  if (result.ok) {
-    appData = result.data;
-  }
-
+  if (result.ok) appData = result.data;
   return result;
+}
+
+function renderAccountHistoryEditToolbarS20() {
+  const section = el("section","account-history-edit-toolbar");
+  if (accountHistoryEditStateS20.message) {
+    section.appendChild(el("div","error",accountHistoryEditStateS20.message));
+  }
+  if (accountHistoryEditStateS20.errors.length) {
+    section.appendChild(el(
+      "div",
+      "fx-history-edit-errors",
+      "入力エラー " + accountHistoryEditStateS20.errors.length +
+      "件。赤く表示されたセルを修正してください。"
+    ));
+  }
+  const actions = el("div","actions");
+  const saveButton = makeButton(
+    "まとめて保存（変更 " + getAccountHistoryEditChangedCellCountS20() + "セル）",
+    "history-edit-save"
+  );
+  saveButton.addEventListener("click",() => {
+    const section = app.querySelector(".account-history-edit-section");
+    if (!section) return;
+    const changes = collectAccountHistoryEditChangesS20(section);
+    const result = saveAccountHistoryEditFromUiS20(
+      accountHistoryEditStateS20.accountId,
+      changes,
+      window.localStorage
+    );
+    if (!result.ok) {
+      accountHistoryEditStateS20.errors = result.errors || [];
+      accountHistoryEditStateS20.message = result.error ||
+        "保存できませんでした。";
+      appendAccountHistoryEditErrorsS20(section,result.errors || []);
+      const oldMessage = section.querySelector(".history-edit-save-error");
+      if (oldMessage) oldMessage.remove();
+      section.prepend(el(
+        "div",
+        "error history-edit-errors history-edit-save-error",
+        accountHistoryEditStateS20.message
+      ));
+      const toolbar = section.querySelector(".account-history-edit-toolbar");
+      if (toolbar) toolbar.replaceWith(renderAccountHistoryEditToolbarS20());
+      return;
+    }
+    accountHistoryEditStateS20.changes.clear();
+    accountHistoryEditStateS20.errors = [];
+    accountHistoryEditStateS20.message = "";
+    accountHistoryEditAccountIdS20 = null;
+    showMessage(
+      "履歴をまとめて保存しました。変更 " +
+      result.updatedRecordCount + "件、追加 " +
+      result.addedRecordCount + "件。"
+    );
+    render();
+  });
+  actions.appendChild(saveButton);
+  section.appendChild(actions);
+  return section;
 }
 
 function renderAccountHistoryEditSectionS20(account) {
   const category = getCategory(account);
-
   if (!["bank","stock"].includes(category)) return null;
 
-  const section = el("section","card");
+  if (accountHistoryEditStateS20.accountId !== account.id) {
+    accountHistoryEditStateS20 = {
+      accountId:account.id,
+      changes:new Map(),
+      errors:[],
+      message:""
+    };
+  }
+
+  const section = el("section","card account-history-edit-section");
   section.appendChild(el("h3","","履歴をまとめて編集"));
   section.appendChild(el(
     "div",
     "help",
-    "変更したセルと追加した行をまとめて保存します。削除はできません。"
+    "セルをタップして直接編集します。追加行も表に入力し、「まとめて保存」を押してください。表は左右にスクロールできます。"
   ));
+  section.appendChild(renderAccountHistoryEditToolbarS20());
 
   const snapshots = appData.snapshots
     .filter(item => item.accountId === account.id)
@@ -218,38 +368,45 @@ function renderAccountHistoryEditSectionS20(account) {
       );
     });
 
-  const rows = el("div","history-edit-rows");
-  section.appendChild(rows);
+  const scroll = el("div","fx-history-table-wrap");
+  const table = document.createElement("table");
+  table.className = "fx-history-table account-history-edit-table";
+  const head = document.createElement("thead");
+  const header = document.createElement("tr");
+  const dateHeader = document.createElement("th");
+  dateHeader.className = "fx-history-date-cell";
+  dateHeader.textContent = "対象日";
+  header.appendChild(dateHeader);
+  for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[category]) {
+    const cell = document.createElement("th");
+    cell.textContent = item.label;
+    header.appendChild(cell);
+  }
+  head.appendChild(header);
+  table.appendChild(head);
 
-  if (!snapshots.length) {
-    rows.appendChild(el(
-      "div",
-      "empty",
-      "この口座の履歴はまだありません。"
-    ));
-  } else {
-    for (const snapshot of snapshots) {
-      const rowKey = "existing-" + snapshot.id;
-      rows.appendChild(createAccountHistoryEditRowS20(
-        account,
+  const body = document.createElement("tbody");
+  for (const snapshot of snapshots) {
+    const row = document.createElement("tr");
+    row.className = "history-edit-row";
+    row.dataset.historyAction = "update";
+    row.dataset.historyRecordId = snapshot.id;
+    const dateCell = document.createElement("td");
+    dateCell.className = "fx-history-date-cell";
+    dateCell.textContent = formatDateWithWeekday(snapshot.asOfDate);
+    row.appendChild(dateCell);
+    for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[category]) {
+      row.appendChild(renderAccountHistoryEditCellS20(
         snapshot,
-        rowKey,
-        false
+        item.field,
+        item
       ));
     }
+    body.appendChild(row);
   }
-
-  const addRow = () => {
-    accountHistoryEditRowSequenceS20 += 1;
-    const rowKey = "new-" + accountHistoryEditRowSequenceS20;
-    const row = createAccountHistoryEditRowS20(
-      account,
-      null,
-      rowKey,
-      true
-    );
-    rows.appendChild(row);
-  };
+  table.appendChild(body);
+  scroll.appendChild(table);
+  section.appendChild(scroll);
 
   const actions = el("div","actions");
   const addButton = makeButton(
@@ -257,57 +414,32 @@ function renderAccountHistoryEditSectionS20(account) {
     "history-edit-add-row",
     "secondary"
   );
-  addButton.addEventListener("click",addRow);
-
-  const saveButton = makeButton(
-    "まとめて保存",
-    "history-edit-save"
-  );
-  saveButton.addEventListener("click",() => {
-    const changes = collectAccountHistoryEditChangesS20(section);
-
-    const result = saveAccountHistoryEditFromUiS20(
-      account.id,
-      changes,
-      window.localStorage
-    );
-
-    if (!result.ok) {
-      appendAccountHistoryEditErrorsS20(
-        section,
-        result.errors || []
-      );
-
-      const message = el(
-        "div",
-        "error history-edit-errors",
-        result.error || "保存できませんでした。"
-      );
-      section.prepend(message);
-      return;
-    }
-
-    accountHistoryEditAccountIdS20 = null;
-    showMessage(
-      "履歴をまとめて保存しました。変更 " +
-      result.updatedRecordCount + "件、追加 " +
-      result.addedRecordCount + "件。"
-    );
-    render();
+  addButton.addEventListener("click",() => {
+    body.appendChild(createAccountHistoryEditNewRowS20(account));
   });
-
-  const cancelButton = makeButton(
+  const closeButton = makeButton(
     "閉じる",
     "history-edit-close",
     "secondary"
   );
-  cancelButton.addEventListener("click",() => {
+  closeButton.addEventListener("click",() => {
+    const hasNewRows = section.querySelectorAll(
+      ".account-history-edit-new-row"
+    ).length > 0;
+    const hasChanges = getAccountHistoryEditChangedCellCountS20() > 0;
+    if ((hasNewRows || hasChanges) && !window.confirm(
+      "未保存の入力があります。閉じると破棄されます。よろしいですか？"
+    )) return;
+    accountHistoryEditStateS20 = {
+      accountId:account.id,
+      changes:new Map(),
+      errors:[],
+      message:""
+    };
     accountHistoryEditAccountIdS20 = null;
     render();
   });
-
-  actions.append(addButton,saveButton,cancelButton);
+  actions.append(addButton,closeButton);
   section.appendChild(actions);
-
   return section;
 }
