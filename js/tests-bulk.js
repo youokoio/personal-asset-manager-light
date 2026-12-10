@@ -1,3 +1,4 @@
+
 "use strict";
 
 function registerBulkTests(context) {
@@ -575,5 +576,158 @@ function registerBulkTests(context) {
       "書き込み失敗時の一時バックアップがありません。");
     assert(data.snapshots.length === 0,
       "元データが変更されています。");
+  });
+
+  /* ---------- S21 一括入力の不足項目自動計算テスト ---------- */
+
+  runTest("S21：株式・暗号資産・FXの不足項目自動計算",() => {
+    const data = createInitialData();
+    const stock = data.accounts.find(
+      account => account.name === "楽天証券"
+    );
+    const crypto = data.accounts.find(
+      account => account.name === "GMOコイン"
+    );
+    const lightFx = data.accounts.find(
+      account => account.name === "LIGHT FX"
+    );
+    const centralFx = data.accounts.find(
+      account => account.name === "セントラル短資FX"
+    );
+
+    const makeRow = (date,accountName,fields) => {
+      const parsed = parseBulkImportTsv(
+        date + "\t" + accountName + "\t100"
+      );
+      assert(parsed.error === null,"S21テスト行の解析に失敗しました。");
+      return {
+        ...parsed.rows[0],
+        value:null,
+        effectivePrincipal:null,
+        pnl:null,
+        swapTotal:null,
+        ...fields
+      };
+    };
+
+    const rows = [
+      makeRow("2026-11-05","楽天証券",{
+        effectivePrincipal:1000,
+        pnl:150
+      }),
+      makeRow("2026-11-06","楽天証券",{
+        value:950,
+        pnl:-50
+      }),
+      makeRow("2026-11-07","GMOコイン",{
+        value:1200,
+        effectivePrincipal:1000
+      }),
+      makeRow("2026-11-08","LIGHT FX",{
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
+      }),
+      makeRow("2026-11-09","LIGHT FX",{
+        value:920,
+        effectivePrincipal:1000,
+        pnl:-100
+      }),
+      makeRow("2026-11-10","セントラル短資FX",{
+        effectivePrincipal:1000,
+        pnl:-100
+      }),
+      makeRow("2026-11-11","GMOコイン",{
+        effectivePrincipal:0,
+        pnl:0
+      })
+    ];
+
+    assert(stock !== undefined,"楽天証券口座が見つかりません。");
+    assert(crypto !== undefined,"GMOコイン口座が見つかりません。");
+    assert(lightFx !== undefined,"LIGHT FX口座が見つかりません。");
+    assert(centralFx !== undefined,"セントラル短資FX口座が見つかりません。");
+
+    const result = calculateMissingBulkImportValuesS21(
+      rows,
+      data.accounts
+    );
+
+    assert(result.rows[0].value === 1150,
+      "株式の総資産が1150になっていません。");
+    assert(result.rows[1].effectivePrincipal === 1000,
+      "株式の有効元本が1000になっていません。");
+    assert(result.rows[2].pnl === 200,
+      "暗号資産の評価損益が200になっていません。");
+    assert(result.rows[3].value === 920,
+      "FXの総資産が920になっていません。");
+    assert(result.rows[4].swapTotal === 20,
+      "FXの累計スワップが20になっていません。");
+    assert(result.rows[5].value === 900,
+      "スワップ自動計算対象外FXの総資産が900になっていません。");
+    assert(result.rows[6].value === 0,
+      "ゼロを有効な数値として計算できていません。");
+  });
+
+  runTest("S21：情報不足・銀行口座・既存値不整合では上書きしない",() => {
+    const data = createInitialData();
+
+    const makeRow = (date,accountName,fields) => {
+      const parsed = parseBulkImportTsv(
+        date + "\t" + accountName + "\t100"
+      );
+      assert(parsed.error === null,"S21保護テスト行の解析に失敗しました。");
+      return {
+        ...parsed.rows[0],
+        value:null,
+        effectivePrincipal:null,
+        pnl:null,
+        swapTotal:null,
+        ...fields
+      };
+    };
+
+    const rows = [
+      makeRow("2026-11-12","楽天証券",{
+        pnl:100
+      }),
+      makeRow("2026-11-13","UFJ1",{
+        value:1000,
+        effectivePrincipal:900,
+        pnl:100
+      }),
+      makeRow("2026-11-14","楽天証券",{
+        value:1200,
+        effectivePrincipal:1000,
+        pnl:100
+      })
+    ];
+
+    const result = calculateMissingBulkImportValuesS21(
+      rows,
+      data.accounts
+    );
+
+    assert(result.rows[0].value === null,
+      "情報不足の行の総資産が補完されています。");
+    assert(result.rows[0].effectivePrincipal === null,
+      "情報不足の行の有効元本が補完されています。");
+    assert(result.rows[1].value === 1000,
+      "銀行口座の値が変更されています。");
+    assert(result.rows[1].effectivePrincipal === 900,
+      "銀行口座の有効元本が変更されています。");
+    assert(result.rows[2].value === 1200,
+      "不整合行の総資産が上書きされています。");
+    assert(result.rows[2].effectivePrincipal === 1000,
+      "不整合行の有効元本が上書きされています。");
+
+    const classified = classifyBulkImportRows(
+      result.rows,
+      data.accounts,
+      data.snapshots
+    );
+
+    assert(classified[2].status === "error",
+      "計算項目が不整合の行がエラーになっていません。");
   });
 }
