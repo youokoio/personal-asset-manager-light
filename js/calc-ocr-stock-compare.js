@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S11b 株式OCRの比較 ---------- */
@@ -7,6 +8,20 @@ function stockOcrNormalizeCompareNameStock(value) {
     ? normalizeOcrWidth(String(value || ""))
     : String(value || "");
   return source.trim().replace(/\s+/g," ");
+}
+
+function stockOcrNormalizeCandidateNameStock(value) {
+  const source = typeof normalizeOcrWidth === "function"
+    ? normalizeOcrWidth(String(value || ""))
+    : String(value || "");
+
+  return source
+    .normalize("NFKC")
+    .toLocaleLowerCase("ja")
+    .replace(/[\s\u3000]/g,"")
+    .replace(/[・･.,，．:：/／\\()（）［］\[\]{}「」『』【】_-]/g,"")
+    .replace(/[＋+]/g,"")
+    .trim();
 }
 
 function stockOcrGetImportKeyStock(
@@ -38,7 +53,6 @@ function stockOcrGetPreviousHoldingStock(
 }
 
 function stockOcrEditDistanceCompareStock(first,second) {
-  if (Math.abs(first.length - second.length) > 1) return 2;
   const rows = first.length + 1;
   const columns = second.length + 1;
   const matrix = Array.from({length:rows},() => Array(columns).fill(0));
@@ -62,10 +76,17 @@ function stockOcrEditDistanceCompareStock(first,second) {
   return matrix[first.length][second.length];
 }
 
+function stockOcrGetCandidateDistanceLimitStock(length) {
+  if (length < 6) return 1;
+  if (length < 12) return 2;
+  if (length < 24) return 3;
+  return Math.min(4,Math.floor(length * 0.08));
+}
+
 function stockOcrFindSimilarNamesCompareStock(
   data,accountId,name,wrapper,targetDate
 ) {
-  const normalizedName = stockOcrNormalizeCompareNameStock(name);
+  const normalizedName = stockOcrNormalizeCandidateNameStock(name);
   const priorDate = data.holdings
     .filter(item =>
       item.accountId === accountId && item.asOfDate < targetDate
@@ -81,16 +102,22 @@ function stockOcrFindSimilarNamesCompareStock(
     item.accountId === accountId &&
     item.asOfDate === priorDate &&
     item.wrapper === wrapper &&
-    stockOcrNormalizeCompareNameStock(item.name) !== normalizedName
+    stockOcrNormalizeCandidateNameStock(item.name) !== normalizedName
   );
   const found = new Map();
 
   for (const item of candidates) {
-    const candidateName = stockOcrNormalizeCompareNameStock(item.name);
+    const candidateName = stockOcrNormalizeCandidateNameStock(item.name);
     if (candidateName.length < 4) continue;
-    if (stockOcrEditDistanceCompareStock(
+
+    const distance = stockOcrEditDistanceCompareStock(
       normalizedName,candidateName
-    ) <= 1) {
+    );
+    const limit = stockOcrGetCandidateDistanceLimitStock(
+      Math.min(normalizedName.length,candidateName.length)
+    );
+
+    if (distance <= limit) {
       found.set(candidateName,item.name);
     }
   }
