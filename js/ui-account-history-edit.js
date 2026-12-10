@@ -172,7 +172,36 @@ function renderAccountHistoryEditCellS20(snapshot,field,definition) {
   return cell;
 }
 
-function createAccountHistoryEditNewRowS20(account) {
+function getAccountHistoryEditTodayS20() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2,"0");
+  const day = String(today.getDate()).padStart(2,"0");
+  return year + "-" + month + "-" + day;
+}
+
+function getAccountHistoryEditSharedDateS20(section) {
+  const dateInput = section.querySelector(
+    '.account-history-edit-new-row input[data-history-field="asOfDate"]'
+  );
+  return dateInput
+    ? dateInput.value
+    : getAccountHistoryEditTodayS20();
+}
+
+function bindAccountHistoryEditDateS20(section,row) {
+  const dateInput = row.querySelector('input[data-history-field="asOfDate"]');
+  if (!dateInput) return;
+  dateInput.addEventListener("change",() => {
+    section.querySelectorAll(
+      '.account-history-edit-new-row input[data-history-field="asOfDate"]'
+    ).forEach(item => {
+      if (item !== dateInput) item.value = dateInput.value;
+    });
+  });
+}
+
+function createAccountHistoryEditNewRowS20(account,asOfDate) {
   accountHistoryEditRowSequenceS20 += 1;
   const row = document.createElement("tr");
   row.className = "history-edit-row account-history-edit-new-row";
@@ -182,16 +211,15 @@ function createAccountHistoryEditNewRowS20(account) {
   const dateCell = document.createElement("td");
   dateCell.className = "fx-history-date-cell";
   dateCell.dataset.historyField = "asOfDate";
-  if (getCategory(account) === "stock") {
-    dateCell.textContent = "共通日付";
-  } else {
-    const dateInput = document.createElement("input");
-    dateInput.type = "date";
-    dateInput.required = true;
-    dateInput.dataset.historyField = "asOfDate";
-    dateInput.setAttribute("aria-label","追加する履歴の対象日");
-    dateCell.appendChild(dateInput);
-  }
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.required = true;
+  dateInput.value = asOfDate === undefined
+    ? getAccountHistoryEditTodayS20()
+    : asOfDate;
+  dateInput.dataset.historyField = "asOfDate";
+  dateInput.setAttribute("aria-label","追加する履歴の対象日");
+  dateCell.appendChild(dateInput);
   row.appendChild(dateCell);
   for (const item of ACCOUNT_HISTORY_EDIT_FIELDS_S20[getCategory(account)]) {
     const cell = document.createElement("td");
@@ -217,9 +245,6 @@ function collectAccountHistoryEditChangesS20(section) {
       : "snapshots";
     changes.push({collection,action:"update",id,fields:{...fields}});
   }
-  const isStock = section.dataset.accountHistoryCategory === "stock";
-  const dateInput = section.querySelector("[data-history-shared-date]");
-  const sharedDate = dateInput ? dateInput.value : "";
   for (const row of section.querySelectorAll(
     '.account-history-edit-new-row[data-history-action="add"]'
   )) {
@@ -227,7 +252,6 @@ function collectAccountHistoryEditChangesS20(section) {
     for (const input of row.querySelectorAll("[data-history-field]")) {
       if (input.value !== undefined) fields[input.dataset.historyField] = input.value;
     }
-    if (isStock) fields.asOfDate = sharedDate;
     changes.push({
       collection:row.dataset.historyCollection || "snapshots",
       action:"add",
@@ -342,7 +366,7 @@ function renderAccountHistoryEditToolbarS20() {
   return section;
 }
 
-function createAccountHistoryHoldingNewRowS20() {
+function createAccountHistoryHoldingNewRowS20(asOfDate) {
   accountHistoryEditRowSequenceS20 += 1;
   const row = document.createElement("tr");
   row.className = "history-edit-row account-history-edit-new-row";
@@ -352,7 +376,15 @@ function createAccountHistoryHoldingNewRowS20() {
   const dateCell = document.createElement("td");
   dateCell.className = "fx-history-date-cell";
   dateCell.dataset.historyField = "asOfDate";
-  dateCell.textContent = "共通日付";
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.required = true;
+  dateInput.value = asOfDate === undefined
+    ? getAccountHistoryEditTodayS20()
+    : asOfDate;
+  dateInput.dataset.historyField = "asOfDate";
+  dateInput.setAttribute("aria-label","商品別の追加対象日");
+  dateCell.appendChild(dateInput);
   row.appendChild(dateCell);
   for (const [field,label] of [["name","商品名"],["wrapper","wrapper"]]) {
     const cell = document.createElement("td");
@@ -403,17 +435,6 @@ function renderAccountHistoryEditSectionS20(account) {
     "help",
     "セルをタップして直接編集します。追加行も表に入力し、「まとめて保存」を押してください。表は左右にスクロールできます。"
   ));
-  if (category === "stock") {
-    const sharedDate = el("div","account-history-edit-shared-date");
-    sharedDate.appendChild(el("label","","同時登録する対象日"));
-    const dateInput = document.createElement("input");
-    dateInput.type = "date";
-    dateInput.dataset.historySharedDate = "true";
-    dateInput.setAttribute("aria-label","口座全体・商品別の追加対象日");
-    sharedDate.appendChild(dateInput);
-    sharedDate.appendChild(el("div","help","口座全体と商品別の追加行は、この対象日を共通で使用します。"));
-    section.appendChild(sharedDate);
-  }
   section.appendChild(renderAccountHistoryEditToolbarS20());
   if (category === "stock") section.appendChild(el("h4","","口座全体（snapshots）"));
 
@@ -471,6 +492,24 @@ function renderAccountHistoryEditSectionS20(account) {
   scroll.appendChild(table);
   section.appendChild(scroll);
 
+  const snapshotAddActions = el("div","actions account-history-edit-add-actions");
+  const snapshotAddButton = makeButton(
+    "今日追加",
+    "history-edit-add-row",
+    "secondary"
+  );
+  snapshotAddButton.dataset.historyAddTarget = "snapshots";
+  snapshotAddButton.addEventListener("click",() => {
+    const row = createAccountHistoryEditNewRowS20(
+      account,
+      getAccountHistoryEditSharedDateS20(section)
+    );
+    body.appendChild(row);
+    bindAccountHistoryEditDateS20(section,row);
+  });
+  snapshotAddActions.appendChild(snapshotAddButton);
+  section.appendChild(snapshotAddActions);
+
   if (category === "stock") {
     const holdings = appData.holdings
       .filter(item => item.accountId === account.id)
@@ -522,30 +561,28 @@ function renderAccountHistoryEditSectionS20(account) {
     holdingTable.appendChild(holdingBody);
     holdingScroll.appendChild(holdingTable);
     section.appendChild(holdingScroll);
-  }
 
-  const actions = el("div","actions");
-  const addButton = makeButton(
-    category === "stock" ? "口座全体の追加行を作る" : "追加行を作る",
-    "history-edit-add-row",
-    "secondary"
-  );
-  addButton.addEventListener("click",() => {
-    body.appendChild(createAccountHistoryEditNewRowS20(account));
-  });
-  actions.appendChild(addButton);
-  if (category === "stock") {
-    const addHoldingButton = makeButton(
-      "商品別の追加行を作る",
+    const holdingAddActions = el("div","actions account-history-edit-add-actions");
+    const holdingAddButton = makeButton(
+      "今日追加",
       "history-edit-add-holding-row",
       "secondary"
     );
-    addHoldingButton.addEventListener("click",() => {
+    holdingAddButton.dataset.historyAddTarget = "holdings";
+    holdingAddButton.addEventListener("click",() => {
       const holdingBody = section.querySelector(".account-history-holdings-table tbody");
-      if (holdingBody) holdingBody.appendChild(createAccountHistoryHoldingNewRowS20());
+      if (!holdingBody) return;
+      const row = createAccountHistoryHoldingNewRowS20(
+        getAccountHistoryEditSharedDateS20(section)
+      );
+      holdingBody.appendChild(row);
+      bindAccountHistoryEditDateS20(section,row);
     });
-    actions.appendChild(addHoldingButton);
+    holdingAddActions.appendChild(holdingAddButton);
+    section.appendChild(holdingAddActions);
   }
+
+  const actions = el("div","actions");
   const closeButton = makeButton(
     "閉じる",
     "history-edit-close",
