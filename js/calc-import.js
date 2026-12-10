@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S3b 履歴一括入力：列定義 ---------- */
@@ -265,6 +266,140 @@ function deleteBulkImportRow(rows,rowId) {
     .map((row,index) => ({...row,rowNumber:index + 1}));
 }
 
+/* ---------- 不足項目の自動計算 ---------- */
+
+function getBulkAutoCalcFieldsS21(account) {
+  if (!account) return null;
+
+  const category = getCategory(account);
+
+  if (category === "fx") {
+    return account.autoCalc === "swap"
+      ? ["value","effectivePrincipal","pnl","swapTotal"]
+      : ["value","effectivePrincipal","pnl"];
+  }
+
+  if (category === "stock" || category === "crypto") {
+    return ["value","effectivePrincipal","pnl"];
+  }
+
+  return null;
+}
+
+function calculateBulkAutoCalcFieldS21(row,account,targetField) {
+  const fields = getBulkAutoCalcFieldsS21(account);
+  if (!fields || !fields.includes(targetField)) return null;
+
+  const otherFields = fields.filter(field => field !== targetField);
+  if (!otherFields.every(field => isFiniteMetricValue(row[field]))) {
+    return null;
+  }
+
+  const otherComponents = otherFields.filter(field => field !== "value");
+  const componentTotal = otherComponents.reduce(
+    (sum,field) => sum + row[field],
+    0
+  );
+
+  if (targetField === "value") {
+    return componentTotal;
+  }
+
+  if (!isFiniteMetricValue(row.value)) return null;
+  return row.value - componentTotal;
+}
+
+function getBulkAutoCalcMismatchS21(row,account) {
+  const fields = getBulkAutoCalcFieldsS21(account);
+  if (!fields ||
+      !fields.every(field => isFiniteMetricValue(row[field]))) {
+    return null;
+  }
+
+  const expectedValue = fields
+    .filter(field => field !== "value")
+    .reduce((sum,field) => sum + row[field],0);
+  const actualValue = row.value;
+  const tolerance = Math.max(
+    1,
+    Math.abs(expectedValue),
+    Math.abs(actualValue)
+  ) * 1e-10;
+
+  if (Math.abs(actualValue - expectedValue) <= tolerance) {
+    return null;
+  }
+
+  return fields.includes("swapTotal")
+    ? "総資産・有効元本・評価損益・累計スワップの関係が一致しません。"
+    : "総資産・有効元本・評価損益の関係が一致しません。";
+}
+
+function calculateMissingBulkImportValuesS21(rows,accounts) {
+  const accountByName = new Map(
+    accounts.map(account => [account.name,account])
+  );
+
+  let filledCount = 0;
+  let inconsistentCount = 0;
+  let skippedCount = 0;
+  let notApplicableCount = 0;
+
+  const nextRows = rows.map(sourceRow => {
+    const account = accountByName.get(
+      String(sourceRow.accountName || "").trim()
+    );
+    const fields = getBulkAutoCalcFieldsS21(account);
+
+    if (!fields) {
+      notApplicableCount += 1;
+      return sourceRow;
+    }
+
+    const missingFields = fields.filter(field =>
+      sourceRow[field] === null ||
+      sourceRow[field] === undefined ||
+      sourceRow[field] === ""
+    );
+
+    if (missingFields.length === 1) {
+      const targetField = missingFields[0];
+      const calculated = calculateBulkAutoCalcFieldS21(
+        sourceRow,
+        account,
+        targetField
+      );
+
+      if (calculated !== null &&
+          Number.isFinite(calculated) &&
+          !(sourceRow.parseErrors &&
+            sourceRow.parseErrors[targetField])) {
+        filledCount += 1;
+        return {
+          ...sourceRow,
+          [targetField]:calculated
+        };
+      }
+    }
+
+    if (getBulkAutoCalcMismatchS21(sourceRow,account)) {
+      inconsistentCount += 1;
+    } else {
+      skippedCount += 1;
+    }
+
+    return sourceRow;
+  });
+
+  return {
+    rows:nextRows,
+    filledCount,
+    inconsistentCount,
+    skippedCount,
+    notApplicableCount
+  };
+}
+
 /* ---------- 行ごとの検証・重複判定 ---------- */
 
 function classifyBulkImportRows(rows,accounts,snapshots) {
@@ -357,6 +492,13 @@ function classifyBulkImportRows(rows,accounts,snapshots) {
                account.type !== "bank" &&
                row.swapTotal !== null && row.swapTotal !== "") {
       row.reasons.push("FX口座以外では累計スワップを使えません。");
+    }
+
+    const autoCalcMismatch = account
+      ? getBulkAutoCalcMismatchS21(row,account)
+      : null;
+    if (autoCalcMismatch) {
+      row.reasons.push(autoCalcMismatch);
     }
 
     const canCheckDuplicate =
