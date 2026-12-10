@@ -494,7 +494,7 @@ function renderAccountHistoryEditSectionS20(account) {
 
   const snapshotAddActions = el("div","actions account-history-edit-add-actions");
   const snapshotAddButton = makeButton(
-    "今日追加",
+    "行追加",
     "history-edit-add-row",
     "secondary"
   );
@@ -564,7 +564,7 @@ function renderAccountHistoryEditSectionS20(account) {
 
     const holdingAddActions = el("div","actions account-history-edit-add-actions");
     const holdingAddButton = makeButton(
-      "今日追加",
+      "行追加",
       "history-edit-add-holding-row",
       "secondary"
     );
