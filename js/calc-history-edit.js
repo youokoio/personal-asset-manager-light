@@ -65,7 +65,7 @@ function isValidHistoryEditDateS11a(value) {
     isValidFxDateForStorage(value);
 }
 
-function validateHistoryEditsS11a(data,changes) {
+function validateHistoryEditsS11a(data,changes,selectedAccountId) {
   const errors = [];
   const normalizedChanges = [];
   const seenIds = new Set();
@@ -133,6 +133,15 @@ function validateHistoryEditsS11a(data,changes) {
         snapshotId,
         field:null,
         message:"FX口座の履歴ではありません。"
+      });
+      continue;
+    }
+
+    if (snapshot.accountId !== selectedAccountId) {
+      errors.push({
+        snapshotId,
+        field:null,
+        message:"選択したFX口座以外の履歴は編集できません。"
       });
       continue;
     }
@@ -369,8 +378,8 @@ function applyHistoryEditsS11a(data,normalizedChanges,now) {
   return updatedData;
 }
 
-function saveHistoryEditsS11a(data,changes,storage,now) {
-  const checked = validateHistoryEditsS11a(data,changes);
+function saveHistoryEditsS11a(data,changes,storage,now,selectedAccountId) {
+  const checked = validateHistoryEditsS11a(data,changes,selectedAccountId);
 
   if (checked.errors.length) {
     return {
