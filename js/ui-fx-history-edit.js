@@ -446,7 +446,8 @@ function saveFxHistoryPendingEditsS11a(account) {
     appData,
     changes,
     localStorage,
-    new Date().toISOString()
+    new Date().toISOString(),
+    account.id
   );
 
   if (!result.ok) {
@@ -670,7 +671,8 @@ function saveFxHistoryInlineFormS11a(form) {
     appData,
     [change],
     localStorage,
-    new Date().toISOString()
+    new Date().toISOString(),
+    account.id
   );
 
   if (!result.ok) {
