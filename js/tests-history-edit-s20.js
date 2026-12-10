@@ -620,6 +620,36 @@ function registerHistoryEditS20Tests(context) {
     }
   });
 
+  runTest("S20b 表形式：銀行の今日追加ボタンと表内日付",() => {
+    const {data,bank1} = makeData();
+    const originalData = appData;
+    try {
+      appData = data;
+      accountHistoryEditStateS20 = {accountId:bank1.id,changes:new Map(),errors:[],message:""};
+      const section = renderAccountHistoryEditSectionS20(bank1);
+      const addButton = section.querySelector('[data-history-add-target="snapshots"]');
+      assert(addButton && addButton.textContent === "今日追加",
+        "銀行の履歴表の下に今日追加ボタンが必要です。");
+      assert(addButton.parentElement.previousElementSibling.classList.contains("fx-history-table-wrap"),
+        "銀行の今日追加ボタンは履歴表の直下に置く必要があります。");
+      addButton.click();
+      const row = section.querySelector(
+        ".account-history-edit-table tbody .account-history-edit-new-row"
+      );
+      const dateInput = row.querySelector('input[data-history-field="asOfDate"]');
+      assert(dateInput && dateInput.type === "date" && dateInput.required,
+        "銀行の追加行で対象日を直接入力できる必要があります。");
+      assert(dateInput.value === getAccountHistoryEditTodayS20(),
+        "今日追加した行の日付は今日である必要があります。");
+      const changes = collectAccountHistoryEditChangesS20(section);
+      assert(changes.length === 1 &&
+        changes[0].fields.asOfDate === getAccountHistoryEditTodayS20(),
+        "表内の日付を追加データとして収集する必要があります。");
+    } finally {
+      appData = originalData;
+    }
+  });
+
   runTest("S20c 22-5：商品別一覧は選択口座だけを別表に表示",() => {
     const {data,stock} = makeData();
     const otherStock = data.accounts.find(item => item.name === "楽天証券");
@@ -679,19 +709,48 @@ function registerHistoryEditS20Tests(context) {
     }
   });
 
-  runTest("S20c 22-5：口座全体と商品別の追加行に同じ対象日を渡す",() => {
+  runTest("S20c 22-5：口座全体と商品別の今日追加ボタン・日付入力",() => {
     const {data,stock} = makeData();
     const originalData = appData;
     try {
       appData = data;
       accountHistoryEditStateS20 = {accountId:stock.id,changes:new Map(),errors:[],message:""};
       const section = renderAccountHistoryEditSectionS20(stock);
-      section.querySelector("[data-history-shared-date]").value = "2026-12-31";
-      const snapshotRow = createAccountHistoryEditNewRowS20(stock);
-      section.querySelector(".account-history-edit-table tbody").appendChild(snapshotRow);
+      const snapshotButton = section.querySelector('[data-history-add-target="snapshots"]');
+      const holdingButton = section.querySelector('[data-history-add-target="holdings"]');
+      assert(snapshotButton && snapshotButton.textContent === "今日追加",
+        "口座全体の表の下に今日追加ボタンが必要です。");
+      assert(holdingButton && holdingButton.textContent === "今日追加",
+        "商品別の表の下に独立した今日追加ボタンが必要です。");
+      assert(snapshotButton.parentElement.previousElementSibling.classList.contains("fx-history-table-wrap"),
+        "口座全体の今日追加ボタンは口座全体の表の直下に置く必要があります。");
+      assert(holdingButton.parentElement.previousElementSibling.classList.contains("fx-history-table-wrap"),
+        "商品別の今日追加ボタンは商品別の表の直下に置く必要があります。");
+
+      snapshotButton.click();
+      holdingButton.click();
+      const snapshotRow = section.querySelector(
+        '.account-history-edit-table tbody .account-history-edit-new-row'
+      );
+      const holdingRow = section.querySelector(
+        '.account-history-holdings-table tbody .account-history-edit-new-row'
+      );
+      const snapshotDate = snapshotRow.querySelector('input[data-history-field="asOfDate"]');
+      const holdingDate = holdingRow.querySelector('input[data-history-field="asOfDate"]');
+      assert(snapshotDate && snapshotDate.type === "date" && snapshotDate.required,
+        "口座全体の追加行に必須の日付入力が必要です。");
+      assert(holdingDate && holdingDate.type === "date" && holdingDate.required,
+        "商品別の追加行に必須の日付入力が必要です。");
+      assert(snapshotDate.value === getAccountHistoryEditTodayS20() &&
+        holdingDate.value === getAccountHistoryEditTodayS20(),
+        "今日追加ボタンは今日の日付を初期入力する必要があります。");
+
+      snapshotDate.value = "2026-12-31";
+      snapshotDate.dispatchEvent(new Event("change"));
+      assert(holdingDate.value === "2026-12-31",
+        "どちらかの表の日付を変えたら、追加行の日付を共通化する必要があります。");
+
       snapshotRow.querySelector('input[data-history-field="value"]').value = "350000";
-      const holdingRow = createAccountHistoryHoldingNewRowS20();
-      section.querySelector(".account-history-holdings-table tbody").appendChild(holdingRow);
       const values = {
         name:"商品C",wrapper:"iDeCo",kind:"投信",value:"120000",
         quantity:"12",costBasis:"100000",pnl:"20000",memo:""
@@ -706,7 +765,7 @@ function registerHistoryEditS20Tests(context) {
       assert(snapshot && holding,"snapshotsとholdingsを分けて収集する必要があります。");
       assert(snapshot.fields.asOfDate === "2026-12-31" &&
         holding.fields.asOfDate === "2026-12-31",
-        "両方の追加行に共通の対象日を設定する必要があります。");
+        "両方の追加行に表内で入力した共通対象日を渡す必要があります。");
       const {result} = save(data,stock.id,changes);
       assert(result.ok,"口座全体と商品別を同時に保存できる必要があります。");
       const savedSnapshot = result.data.snapshots.find(item =>
