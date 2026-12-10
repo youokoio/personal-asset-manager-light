@@ -134,7 +134,8 @@ function registerHistoryEditTests(context) {
       data,
       changes,
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     return {storage,result};
@@ -183,7 +184,8 @@ function registerHistoryEditTests(context) {
         })
       ],
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     assert(result.ok,"複数行の編集を保存できる必要があります。");
@@ -202,6 +204,53 @@ function registerHistoryEditTests(context) {
     assert(storage.getItem("pam2_pre_histedit") ===
       JSON.stringify(data),
       "バックアップには保存前のデータが残る必要があります。");
+  });
+
+  runTest("S20d：選択口座以外を含む一括編集を拒否",() => {
+    const data = makeHistoryData();
+    const otherAccount = makeAccount(
+      "history-edit-other-fx",
+      "架空別FX口座",
+      "fx",
+      "fx"
+    );
+
+    data.accounts.push(otherAccount);
+    data.snapshots.push(makeSnapshot(
+      "H4",
+      otherAccount.id,
+      "2026-11-15",
+      "2026-11-15T12:00:00.000Z",
+      5000000
+    ));
+
+    const storage = makeFakeStorage(data);
+    const beforeRaw = storage.getItem("pam2");
+
+    const result = saveHistoryEditsS11a(
+      data,
+      [
+        change("H1",{pnl:"-2100000"}),
+        change("H4",{pnl:"-2200000"})
+      ],
+      storage,
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
+    );
+
+    assert(!result.ok,
+      "選択口座以外の履歴が含まれる場合は保存を中止する必要があります。");
+    assert(result.errors.some(error =>
+      error.snapshotId === "H4" &&
+      error.message === "選択したFX口座以外の履歴は編集できません。"
+    ),
+      "別口座の履歴に口座不一致エラーを返す必要があります。");
+    assert(storage.getItem("pam2") === beforeRaw,
+      "口座不一致エラー時にpam2を変更してはいけません。");
+    assert(storage.getItem("pam2_pre_histedit") === null,
+      "口座不一致エラー時に一時バックアップを作ってはいけません。");
+    assert(storage.calls.length === 0,
+      "口座不一致エラー時は保存先への書き込みを行ってはいけません。");
   });
 
   runTest("S11a 17-7-3：空欄と0を区別",() => {
@@ -279,7 +328,7 @@ function registerHistoryEditTests(context) {
     ];
 
     for (const item of cases) {
-      const result = validateHistoryEditsS11a(data,[item]);
+      const result = validateHistoryEditsS11a(data,[item],data.accounts[0].id);
       assert(result.errors.length > 0,
         "不正な値は保存前にエラーになる必要があります。");
     }
@@ -297,7 +346,8 @@ function registerHistoryEditTests(context) {
         change("H2",{rates:{"TRY/JPY":"0"}})
       ],
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     assert(!invalidResult.ok,
@@ -316,7 +366,8 @@ function registerHistoryEditTests(context) {
         change("H2",{rates:{"TRY/JPY":"3.125"}})
       ],
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     assert(correctedResult.ok,
@@ -340,7 +391,8 @@ function registerHistoryEditTests(context) {
       data,
       [change("H2",{value:"5200000"})],
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     assert(!result.ok,
@@ -360,7 +412,8 @@ function registerHistoryEditTests(context) {
       data,
       [change("H2",{value:"5200000"})],
       storage,
-      "2026-11-19T03:00:00.000Z"
+      "2026-11-19T03:00:00.000Z",
+      data.accounts[0].id
     );
 
     assert(!result.ok,
