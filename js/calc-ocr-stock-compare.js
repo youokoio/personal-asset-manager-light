@@ -4,10 +4,7 @@
 /* ---------- S11b 株式OCRの比較 ---------- */
 
 function stockOcrNormalizeCompareNameStock(value) {
-  const source = typeof normalizeOcrWidth === "function"
-    ? normalizeOcrWidth(String(value || ""))
-    : String(value || "");
-  return source.trim().replace(/\s+/g," ");
+  return stockOcrNormalizeCandidateNameStock(value);
 }
 
 function stockOcrNormalizeCandidateNameStock(value) {
@@ -116,6 +113,18 @@ function stockOcrFindSimilarNamesCompareStock(
     const limit = stockOcrGetCandidateDistanceLimitStock(
       Math.min(normalizedName.length,candidateName.length)
     );
+
+    let commonSuffixLength = 0;
+    while (
+      commonSuffixLength < normalizedName.length &&
+      commonSuffixLength < candidateName.length &&
+      normalizedName[normalizedName.length - 1 - commonSuffixLength] ===
+        candidateName[candidateName.length - 1 - commonSuffixLength]
+    ) {
+      commonSuffixLength += 1;
+    }
+
+    if (commonSuffixLength < 2) continue;
 
     if (distance <= limit) {
       found.set(candidateName,item.name);
