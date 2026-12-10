@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S11b 株式OCRの比較・保存テスト ---------- */
@@ -757,5 +758,60 @@ function registerStockOcrComparisonTests(context) {
       assert(preserved.memo === "既存の架空履歴",
         "既存snapshotのメモが変更されています。");
     });
+  });
+  runTest("S11b比較⑧：商品名の全角半角・空白・記号揺れ",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-n","account-a","iFreeNEXT FANG+インデックス",
+      "NISA成長","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "ｉＦｒｅｅ ＮＥＸＴ ＦＡＮＧ＋ インデックス",
+      "NISA成長",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+    assert(result.cards[0].comparison === "cost-increase",
+      "全角半角・空白・記号揺れを同一商品として照合できていません。");
+    assert(result.cards[0].previousHolding.id === "previous-n",
+      "表記揺れ照合で既存商品が取得できていません。");
+  });
+
+  runTest("S11b比較⑨：改行・空白由来の類似候補",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-o","account-a","楽天・プラス・オールカントリー株式インデックス・ファンド",
+      "NISA成長","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "楽天・プラス・オールカントリ 一株式インデックス・ファンド",
+      "NISA成長",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+    assert(result.cards[0].comparison === "new",
+      "類似候補を自動的に既存商品へ統合しています。");
+    assert(result.cards[0].similarNames.includes(previous.name),
+      "改行由来の表記揺れ候補が検出されていません。");
+  });
+
+  runTest("S11b比較⑩：異なる商品名を誤統合しない",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-p","account-a","架空ファンドA",
+      "特定","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "架空ファンドB","特定",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+    assert(result.cards[0].comparison === "new",
+      "異なる商品名が既存商品として照合されています。");
+    assert(result.cards[0].similarNames.length === 0,
+      "異なる商品名が類似候補として誤検出されています。");
   });
 }
