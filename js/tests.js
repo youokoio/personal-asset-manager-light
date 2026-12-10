@@ -1,4 +1,3 @@
-
 "use strict";
 
 function runAllTests() {
@@ -138,7 +137,7 @@ function registerBulkSwapTests(context) {
     const data = createInitialData();
     const tsv = [
       "対象日\t口座名\t総資産\t有効元本\t評価損益\t累積確定損益\t現金\tメモ\t累計スワップ",
-      "2026-11-05\tLIGHT FX\t5000000\t1000000\t-100\t200\t100000\tテスト\t12345"
+      "2026-11-05\tLIGHT FX\t1012245\t1000000\t-100\t200\t100000\tテスト\t12345"
     ].join("\n");
 
     const parsed = parseBulkImportTsv(tsv);
