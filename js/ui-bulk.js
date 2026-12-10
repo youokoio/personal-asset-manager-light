@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S3b 履歴一括入力画面 ---------- */
@@ -198,6 +199,14 @@ function renderBulkInput() {
   summaryCard.appendChild(summaryLine);
 
   const actions = el("div","actions");
+  const autoCalcButton = makeButton(
+    "不足項目を自動計算",
+    "bulk-auto-calculate",
+    "secondary"
+  );
+  autoCalcButton.disabled = bulkImportRows.length === 0;
+  actions.appendChild(autoCalcButton);
+
   const importButton = makeButton(
     `取り込む（${summary.planned}件）`,
     "bulk-import-save"
@@ -319,6 +328,32 @@ function clearBulkImportTable() {
   bulkImportRows = [];
   bulkImportLastResult = null;
   showMessage("表を全消去しました。");
+  render();
+}
+
+function executeBulkAutoCalculationS21() {
+  if (bulkImportRows.length === 0) {
+    showMessage("自動計算する行がありません。",true);
+    render();
+    return;
+  }
+
+  const result = calculateMissingBulkImportValuesS21(
+    bulkImportRows,
+    appData.accounts
+  );
+
+  bulkImportRows = classifyBulkImportRows(
+    result.rows,
+    appData.accounts,
+    appData.snapshots
+  );
+  bulkImportLastResult = null;
+
+  const skipped = result.skippedCount + result.notApplicableCount;
+  showMessage(
+    `自動計算しました。補完 ${result.filledCount}項目 ／ 不整合 ${result.inconsistentCount}行 ／ 未補完・対象外 ${skipped}行`
+  );
   render();
 }
 
