@@ -24,6 +24,7 @@ const INITIAL_CASHFLOW_CATEGORIES = [
   {id:"cfcat-支出-住居費",kind:"支出",name:"住居費",sortOrder:0,active:true,isOther:false},
   {id:"cfcat-支出-食費",kind:"支出",name:"食費",sortOrder:1,active:true,isOther:false},
   {id:"cfcat-支出-光熱費",kind:"支出",name:"光熱費",sortOrder:2,active:true,isOther:false},
+  {id:"cfcat-支出-光熱費",kind:"支出",name:"光熱費",sortOrder:2,active:true,isOther:false},
   {id:"cfcat-支出-通信費",kind:"支出",name:"通信費",sortOrder:3,active:true,isOther:false},
   {id:"cfcat-支出-保険",kind:"支出",name:"保険",sortOrder:4,active:true,isOther:false},
   {id:"cfcat-支出-交通費",kind:"支出",name:"交通費",sortOrder:5,active:true,isOther:false},
