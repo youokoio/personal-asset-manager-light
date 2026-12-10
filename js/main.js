@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- アプリ状態・起動 ---------- */
@@ -351,6 +352,8 @@ app.addEventListener("click",event => {
     addBulkImportEmptyRow();
   } else if (action === "bulk-delete-row") {
     removeBulkImportRow(id);
+  } else if (action === "bulk-auto-calculate") {
+    executeBulkAutoCalculationS21();
   } else if (action === "bulk-import-save") {
     executeBulkImport();
   } else if (action === "loan-new") {
