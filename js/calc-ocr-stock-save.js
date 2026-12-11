@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ---------- S11b 株式OCRの保存 ---------- */
@@ -126,6 +125,15 @@ function saveStockOcrImportStock(
   const selectedCards = cards.filter(card =>
     card.selected !== false
   );
+
+  if (options.requireResolution === true &&
+      selectedCards.some(card =>
+        !stockOcrIsResolvedCardStateStock(card)
+      )) {
+    throw new Error(
+      "商品照合が未確定のカードは保存できません。"
+    );
+  }
 
   selectedCards.forEach(stockOcrValidateSaveCardStock);
 
