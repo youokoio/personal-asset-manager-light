@@ -579,7 +579,7 @@ function registerBulkTests(context) {
 
   /* ---------- S21 一括入力の不足項目自動計算テスト ---------- */
 
-  runTest("S21：株式・暗号資産・FXの不足項目自動計算",() => {
+  runTest("S21：株式・暗号資産の不足項目自動計算とFX4口座の整合性検証",() => {
     const data = createInitialData();
     const stock = data.accounts.find(
       account => account.name === "楽天証券"
@@ -629,31 +629,41 @@ function registerBulkTests(context) {
         effectivePrincipal:1000
       }),
       makeRow("2026-11-08","LIGHT FX",{
-        effectivePrincipal:1000,
-        pnl:-100,
-        swapTotal:20
-      }),
-      makeRow("2026-11-09","LIGHT FX",{
         value:920,
         effectivePrincipal:1000,
-        pnl:-100
+        pnl:-100,
+        swapTotal:20
       }),
-      makeRow("2026-11-10","セントラル短資FX",{
+      makeRow("2026-11-09","セントラル短資FX",{
+        value:920,
         effectivePrincipal:1000,
         pnl:-100,
         swapTotal:20
       }),
-      makeRow("2026-11-11","クリック365",{
+      makeRow("2026-11-10","クリック365",{
+        value:920,
         effectivePrincipal:1000,
         pnl:-100,
         swapTotal:20
       }),
-      makeRow("2026-11-12","LION FX",{
+      makeRow("2026-11-11","LION FX",{
+        value:920,
         effectivePrincipal:1000,
         pnl:-100,
         swapTotal:20
       }),
-      makeRow("2026-11-13","GMOコイン",{
+      makeRow("2026-11-12","セントラル短資FX",{
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
+      }),
+      makeRow("2026-11-13","セントラル短資FX",{
+        value:900,
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
+      }),
+      makeRow("2026-11-14","GMOコイン",{
         effectivePrincipal:0,
         pnl:0
       })
@@ -677,18 +687,42 @@ function registerBulkTests(context) {
       "株式の有効元本が1000になっていません。");
     assert(result.rows[2].pnl === 200,
       "暗号資産の評価損益が200になっていません。");
+
     assert(result.rows[3].value === 920,
-      "FXの総資産が920になっていません。");
-    assert(result.rows[4].swapTotal === 20,
-      "FXの累計スワップが20になっていません。");
+      "LIGHT FXの総資産920が保持されていません。");
+    assert(result.rows[4].value === 920,
+      "セントラル短資FXの総資産920が保持されていません。");
     assert(result.rows[5].value === 920,
-      "セントラル短資FXの総資産に累計スワップが加算されていません。");
+      "クリック365の総資産920が保持されていません。");
     assert(result.rows[6].value === 920,
-      "クリック365の総資産に累計スワップが加算されていません。");
-    assert(result.rows[7].value === 920,
-      "LION FXの総資産に累計スワップが加算されていません。");
-    assert(result.rows[8].value === 0,
+      "LION FXの総資産920が保持されていません。");
+
+    assert(result.rows[7].value === null,
+      "セントラル短資FXの不足総資産が自動補完されています。");
+    assert(result.rows[8].value === 900,
+      "不整合のあるFX総資産が上書きされています。");
+    assert(result.inconsistentCount === 1,
+      "FXの不整合件数が1件ではありません。");
+
+    assert(result.rows[9].value === 0,
       "ゼロを有効な数値として計算できていません。");
+
+    const classified = classifyBulkImportRows(
+      result.rows,
+      data.accounts,
+      data.snapshots
+    );
+
+    assert(classified[3].status === "planned",
+      "LIGHT FXの整合する行が取込予定になっていません。");
+    assert(classified[4].status === "planned",
+      "セントラル短資FXの整合する行が取込予定になっていません。");
+    assert(classified[5].status === "planned",
+      "クリック365の整合する行が取込予定になっていません。");
+    assert(classified[6].status === "planned",
+      "LION FXの整合する行が取込予定になっていません。");
+    assert(classified[8].status === "error",
+      "不整合のあるFX行がエラーになっていません。");
   });
 
   runTest("S21：情報不足・銀行口座・既存値不整合では上書きしない",() => {
@@ -722,6 +756,12 @@ function registerBulkTests(context) {
         value:1200,
         effectivePrincipal:1000,
         pnl:100
+      }),
+      makeRow("2026-11-15","セントラル短資FX",{
+        value:900,
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
       })
     ];
 
@@ -742,6 +782,8 @@ function registerBulkTests(context) {
       "不整合行の総資産が上書きされています。");
     assert(result.rows[2].effectivePrincipal === 1000,
       "不整合行の有効元本が上書きされています。");
+    assert(result.rows[3].value === 900,
+      "FXの不整合総資産が上書きされています。");
 
     const classified = classifyBulkImportRows(
       result.rows,
@@ -750,6 +792,8 @@ function registerBulkTests(context) {
     );
 
     assert(classified[2].status === "error",
-      "計算項目が不整合の行がエラーになっていません。");
+      "株式の計算項目が不整合の行がエラーになっていません。");
+    assert(classified[3].status === "error",
+      "FXの計算項目が不整合の行がエラーになっていません。");
   });
 }
