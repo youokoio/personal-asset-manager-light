@@ -133,8 +133,42 @@ function stockOcrUpdateMarkBatchDuplicates() {
   const groups = new Map();
 
   for (const card of stockOcrUpdateCards) {
+    if (card.batchDuplicate === true) {
+      const original = card.batchDuplicateOriginal;
+      if (original) {
+        card.status = original.status;
+        card.manualConfirmed = original.manualConfirmed;
+        card.reasons = Array.isArray(original.reasons)
+          ? original.reasons.slice()
+          : [];
+        card.resolution = original.resolution || null;
+        card.resolvedPriorHoldingId =
+          original.resolvedPriorHoldingId || null;
+        delete card.batchDuplicateOriginal;
+      } else {
+        const result = stockOcrGetCandidateIssuesStateStock({
+          ...card,
+          batchDuplicate:false
+        });
+        card.status = result.issues.length === 0
+          ? "recognized"
+          : "needs-confirmation";
+        card.manualConfirmed = card.status === "recognized";
+        card.reasons = result.issues;
+        card.resolution = null;
+        card.resolvedPriorHoldingId = null;
+      }
+    }
+
     card.batchDuplicate = false;
-    if (!card.name || !card.wrapper) continue;
+
+    if (card.selected === false ||
+        card.excludedByUser === true ||
+        card.duplicate === true ||
+        !card.name ||
+        !card.wrapper) {
+      continue;
+    }
 
     const key = JSON.stringify([
       stockOcrNormalizeCompareNameStock(card.name),
@@ -148,9 +182,21 @@ function stockOcrUpdateMarkBatchDuplicates() {
     if (group.length < 2) continue;
 
     for (const card of group) {
+      card.batchDuplicateOriginal = {
+        status:card.status,
+        manualConfirmed:card.manualConfirmed,
+        reasons:Array.isArray(card.reasons)
+          ? card.reasons.slice()
+          : [],
+        resolution:card.resolution || null,
+        resolvedPriorHoldingId:
+          card.resolvedPriorHoldingId || null
+      };
       card.batchDuplicate = true;
       card.manualConfirmed = false;
       card.status = "needs-confirmation";
+      card.resolution = null;
+      card.resolvedPriorHoldingId = null;
       card.reasons = ["同じ商品名・wrapperのカードが複数あります。"];
     }
   }
@@ -177,11 +223,17 @@ function stockOcrUpdateRefreshComparison() {
 
   stockOcrUpdateCards = result.cards.map((card,index) => {
     const previous = currentCards[index];
+    const exactMatch = Boolean(
+      card.previousHolding &&
+      previous.status === "recognized" &&
+      previous.batchDuplicate !== true
+    );
 
     return {
       ...card,
       manualConfirmed:previous.manualConfirmed === true,
       batchDuplicate:previous.batchDuplicate === true,
+      batchDuplicateOriginal:previous.batchDuplicateOriginal,
       excludedByUser:previous.excludedByUser === true,
       selected:card.duplicate
         ? false
@@ -189,7 +241,13 @@ function stockOcrUpdateRefreshComparison() {
       status:previous.status,
       reasons:Array.isArray(previous.reasons)
         ? previous.reasons.slice()
-        : []
+        : [],
+      resolution:previous.resolution ||
+        (exactMatch ? "exact" : null),
+      resolvedPriorHoldingId:
+        previous.resolvedPriorHoldingId ||
+        (exactMatch ? card.previousHolding.id : null),
+      priorSelectionOriginal:previous.priorSelectionOriginal
     };
   });
 
@@ -241,7 +299,9 @@ function stockOcrUpdateParse() {
       selected:true,
       excludedByUser:false,
       manualConfirmed:card.status === "recognized",
-      batchDuplicate:false
+      batchDuplicate:false,
+      resolution:null,
+      resolvedPriorHoldingId:null
     }));
 
     stockOcrUpdateMarkBatchDuplicates();
@@ -283,9 +343,35 @@ function stockOcrUpdateApplyCardEdit(index,field,value) {
         : null;
   }
 
+  if (field === "name" || field === "wrapper") {
+    card.resolution = null;
+    card.resolvedPriorHoldingId = null;
+    delete card.priorSelectionOriginal;
+
+    if (card.candidateSelections) {
+      delete card.candidateSelections[field];
+      if (Object.keys(card.candidateSelections).length === 0) {
+        delete card.candidateSelections;
+        delete card.candidateOriginals;
+      }
+    }
+
+    if (card.batchDuplicateOriginal) {
+      card.batchDuplicateOriginal.resolution = null;
+      card.batchDuplicateOriginal.resolvedPriorHoldingId = null;
+    }
+  }
+
   card.manualConfirmed = false;
   card.status = "needs-confirmation";
-  card.reasons = stockOcrUpdateGetCardIssues(card);
+
+  const editIssues = stockOcrUpdateGetCardIssues({
+    ...card,
+    batchDuplicate:false
+  });
+  card.reasons = card.batchDuplicate
+    ? ["同じ商品名・wrapperのカードが複数あります。"]
+    : editIssues;
 
   stockOcrUpdateMarkBatchDuplicates();
   stockOcrUpdateRefreshComparison();
@@ -312,6 +398,117 @@ function stockOcrUpdateConfirmCard(index) {
   card.reasons = [];
   stockOcrUpdateError = "";
   stockOcrUpdateRefreshComparison();
+  render();
+}
+
+function stockOcrUpdateSelectPriorHolding(index,holdingId) {
+  const card = stockOcrUpdateCards[index];
+  const account = stockOcrUpdateGetAccount();
+  if (!card || !account || !holdingId) return;
+
+  const options =
+    stockOcrGetAvailablePriorHoldingOptionsStateStock(
+      appData,
+      account.id,
+      stockOcrUpdateTargetDate,
+      stockOcrUpdateCards,
+      index
+    );
+  const holding = options.find(item =>
+    item.id === holdingId && item.used !== true
+  );
+
+  if (!holding) {
+    stockOcrUpdateError =
+      "この過去商品は別のカードで選択済みか、選択できません。";
+    render();
+    return;
+  }
+
+  const similarNames = Array.isArray(card.similarNames)
+    ? card.similarNames
+    : [];
+  const normalizedName =
+    stockOcrNormalizeCompareNameStock(holding.name);
+  const isSimilar = similarNames.some(name =>
+    stockOcrNormalizeCompareNameStock(name) === normalizedName
+  ) && card.wrapper === holding.wrapper;
+
+  const next = stockOcrSelectPriorHoldingStateStock(
+    card,
+    holding,
+    isSimilar ? "similar" : "prior"
+  );
+
+  if (!next) {
+    stockOcrUpdateError = "過去商品を選択できませんでした。";
+    render();
+    return;
+  }
+
+  stockOcrUpdateCards[index] = next;
+  stockOcrUpdateMarkBatchDuplicates();
+  stockOcrUpdateRefreshComparison();
+  stockOcrUpdateError = "";
+  render();
+}
+
+function stockOcrUpdateSetNew(index) {
+  const card = stockOcrUpdateCards[index];
+  const account = stockOcrUpdateGetAccount();
+  if (!card ||
+      !account ||
+      card.status !== "recognized" ||
+      card.duplicate === true ||
+      card.batchDuplicate === true ||
+      card.excludedByUser === true) {
+    return;
+  }
+
+  const restored = stockOcrRestorePriorSelectionStateStock(card);
+  if (!restored ||
+      restored.status !== "recognized") {
+    stockOcrUpdateError =
+      "新規商品として確定する前に、OCRの商品名とwrapperを確認してください。";
+    stockOcrUpdateCards[index] = restored || card;
+    stockOcrUpdateRefreshComparison();
+    render();
+    return;
+  }
+
+  const previous = stockOcrGetPreviousHoldingStock(
+    appData,
+    account.id,
+    restored.name,
+    restored.wrapper,
+    stockOcrUpdateTargetDate
+  );
+
+  if (previous) {
+    restored.resolution = "exact";
+    restored.resolvedPriorHoldingId = previous.id;
+  } else {
+    restored.resolution = "new";
+    restored.resolvedPriorHoldingId = null;
+  }
+
+  stockOcrUpdateCards[index] = restored;
+  stockOcrUpdateMarkBatchDuplicates();
+  stockOcrUpdateRefreshComparison();
+  stockOcrUpdateError = "";
+  render();
+}
+
+function stockOcrUpdateExcludeCard(index,excluded) {
+  const card = stockOcrUpdateCards[index];
+  if (!card || card.duplicate === true) return;
+
+  card.excludedByUser = excluded === true;
+  card.selected = excluded !== true;
+
+  stockOcrUpdateMarkBatchDuplicates();
+  stockOcrUpdateRefreshComparison();
+  stockOcrUpdateError = "";
   render();
 }
 
@@ -344,14 +541,17 @@ function stockOcrUpdateSave() {
     return;
   }
 
-  const selectedCards = stockOcrUpdateCards.filter(card =>
-    card.selected !== false && !card.duplicate
-  );
-  const selectedConfirmedCards = selectedCards.filter(card =>
-    card.status === "recognized"
-  );
+  const saveState =
+    stockOcrGetHoldingsSaveStateStateStock(
+      stockOcrUpdateCards
+    );
+  const selectedCards = saveState.selectedCards;
   const selectedUnconfirmedCount =
-    selectedCards.length - selectedConfirmedCards.length;
+    saveState.unresolvedCards.length;
+  const canSaveHoldings = saveState.canSaveHoldings;
+  const selectedConfirmedCards = canSaveHoldings
+    ? selectedCards
+    : [];
 
   const selectedCount = selectedConfirmedCards.length;
   const duplicateCount = stockOcrUpdateCards.filter(card =>
@@ -368,7 +568,7 @@ function stockOcrUpdateSave() {
     : null;
 
   if (stockOcrUpdateSnapshotEnabled && snapshotValue === null) {
-    stockOcrUpdateError = snapshotState.reason ||
+    stockOcrUpdateError =
       "口座全体の評価額を入力してください。";
     render();
     return;
@@ -377,12 +577,12 @@ function stockOcrUpdateSave() {
   if (selectedUnconfirmedCount > 0 &&
       !stockOcrUpdateSnapshotEnabled) {
     stockOcrUpdateError =
-      "選択中の未確認カードがあります。確認するか、選択を解除してください。";
+      "選択中の未確定カードがあります。確認するか、今回は除外してください。";
     render();
     return;
   }
 
-  if (selectedCount === 0 && !stockOcrUpdateSnapshotEnabled) {
+  if (!canSaveHoldings && !stockOcrUpdateSnapshotEnabled) {
     stockOcrUpdateError = "保存対象を選択してください。";
     render();
     return;
@@ -400,7 +600,7 @@ function stockOcrUpdateSave() {
     : "\n同じ対象日の既存記録: ありません。";
 
   const unconfirmedMessage = selectedUnconfirmedCount > 0
-    ? "\n未確認カード " + selectedUnconfirmedCount +
+    ? "\n未確定カード " + selectedUnconfirmedCount +
       "件は商品別保有に保存しません。"
     : "";
 
@@ -422,9 +622,11 @@ function stockOcrUpdateSave() {
   try {
     const saveCards = stockOcrUpdateCards.map(card => ({
       ...card,
-      selected:card.selected !== false &&
-        card.status === "recognized" &&
-        !card.duplicate
+      selected:canSaveHoldings &&
+        card.selected !== false &&
+        stockOcrIsResolvedCardStateStock(card) &&
+        !card.duplicate &&
+        card.excludedByUser !== true
     }));
 
     const result = saveStockOcrImportStock(
@@ -432,6 +634,7 @@ function stockOcrUpdateSave() {
       stockOcrUpdateTargetDate,
       saveCards,
       {
+        requireResolution:true,
         addAccountSnapshot:stockOcrUpdateSnapshotEnabled,
         value:snapshotValue,
         effectivePrincipal:selectedConfirmedCards.length > 0
@@ -449,6 +652,9 @@ function stockOcrUpdateSave() {
       stockOcrUpdateMessage =
         "商品別保有 " + result.addedHoldings + "件を追加しました。" +
         " 重複 " + duplicateCount + "件。" +
+        (selectedUnconfirmedCount > 0
+          ? " 未確定カードは商品別に保存していません。"
+          : "") +
         (result.addedSnapshot
           ? " 口座全体の履歴も追加しました。"
           : "");
