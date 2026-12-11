@@ -16,6 +16,7 @@ function registerStockOcrStateTests(context) {
       quantity:null,
       rate:null,
       status:"recognized",
+      resolution:"exact",
       selected:true,
       duplicate:false,
       batchDuplicate:false,
@@ -1090,6 +1091,62 @@ function registerStockOcrStateTests(context) {
       "評価損益がないのに有効元本を推測しています。");
     assert(built.snapshot.pnl === null,
       "未入力の評価損益が0円として扱われています。");
+  });
+
+
+  runTest("S21b：過去商品候補の絞り込みと選択状態",() => {
+    const {data,account} = makeStockOcrStateDataStock("楽天証券");
+    data.holdings.push(
+      {id:"fictional-old",accountId:account.id,name:"架空商品A",wrapper:"NISA成長",asOfDate:"2026-10-01"},
+      {id:"fictional-latest",accountId:account.id,name:"架空商品A",wrapper:"NISA成長",asOfDate:"2026-11-01"},
+      {id:"fictional-wrapper",accountId:account.id,name:"架空商品A",wrapper:"特定",asOfDate:"2026-11-02"},
+      {id:"fictional-same",accountId:account.id,name:"架空同日",wrapper:"NISA成長",asOfDate:"2026-11-26"},
+      {id:"fictional-other",accountId:"fictional-other",name:"架空別口座",wrapper:"NISA成長",asOfDate:"2026-11-01"}
+    );
+    const options = stockOcrGetPriorHoldingOptionsStateStock(data,account.id,"2026-11-26");
+    assert(options.length === 2 &&
+      options.some(item => item.id === "fictional-latest") &&
+      !options.some(item => item.id === "fictional-old") &&
+      options.some(item => item.id === "fictional-wrapper"),
+      "過去商品候補の絞り込みが正しくありません。");
+    const card = makeStockOcrStateCardStock({
+      name:"OCRの架空商品",wrapper:"特定",value:987654,pnl:87654,costBasis:900000
+    });
+    const selected = stockOcrSelectPriorHoldingStateStock(card,{
+      id:"fictional-prior",name:"過去の架空商品",wrapper:"NISA成長"
+    },"prior");
+    assert(selected.name === "過去の架空商品" && selected.wrapper === "NISA成長" &&
+      selected.value === card.value && selected.pnl === card.pnl &&
+      selected.costBasis === card.costBasis,
+      "過去商品選択で金額情報が変更されています。");
+  });
+
+  runTest("S21b：未確定カードの保存制御と除外後のsnapshot-only保存",() => {
+    const {data,account} = makeStockOcrStateDataStock("楽天証券");
+    const resolved = makeStockOcrStateCardStock();
+    const unresolved = makeStockOcrStateCardStock({
+      name:"架空未確定商品",status:"needs-confirmation",resolution:null
+    });
+    const state = stockOcrGetHoldingsSaveStateStateStock([resolved,unresolved]);
+    assert(!state.canSaveHoldings && state.unresolvedCards.length === 1,
+      "未確定カードがあるのに商品別保存可能になっています。");
+    const {storage,values} = makeStockOcrStateStorageStock(data);
+    unresolved.selected = false;
+    unresolved.excludedByUser = true;
+    const result = saveStockOcrImportStock(account.id,"2026-11-26",[unresolved],{
+      storage,requireResolution:true,addAccountSnapshot:true,value:6400000,
+      recordedAt:"2026-11-26T10:00:00.000Z",
+      idFactory:makeStockOcrStateIdFactoryStock()
+    });
+    const saved = JSON.parse(values.get(STORAGE_KEY));
+    const snapshot = saved.snapshots.find(item =>
+      item.accountId === account.id && item.asOfDate === "2026-11-26"
+    );
+    assert(result.addedSnapshot && result.addedHoldings === 0 &&
+      saved.holdings.length === data.holdings.length &&
+      snapshot && snapshot.value === 6400000 &&
+      snapshot.pnl === null && snapshot.effectivePrincipal === null,
+      "snapshot-only保存内容が正しくありません。");
   });
 
 }
