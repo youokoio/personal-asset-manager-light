@@ -8,6 +8,24 @@ app.addEventListener("input",event => {
   } else if (target.id === "stock-ocr-snapshot-value") {
     stockOcrUpdateSnapshotValue = target.value;
     stockOcrUpdateSnapshotManual = true;
+
+    const saveButton = app.querySelector(
+      'button[data-action="stock-ocr-save"]'
+    );
+    if (saveButton) {
+      const saveState =
+        stockOcrGetHoldingsSaveStateStateStock(
+          stockOcrUpdateCards
+        );
+      const selectedCount = saveState.canSaveHoldings
+        ? saveState.selectedCards.length
+        : 0;
+      saveButton.disabled =
+        (stockOcrUpdateSnapshotEnabled &&
+          toNumberOrNull(stockOcrUpdateSnapshotValue) === null) ||
+        (selectedCount === 0 &&
+          !stockOcrUpdateSnapshotEnabled);
+    }
   }
 });
 
@@ -29,6 +47,22 @@ app.addEventListener("change",event => {
 
   if (target.id === "stock-ocr-target-date") {
     stockOcrUpdateTargetDate = target.value;
+    stockOcrUpdateSnapshotManual = false;
+    stockOcrUpdateSnapshotValue = "";
+
+    stockOcrUpdateCards = stockOcrUpdateCards.map(card => {
+      const restored =
+        stockOcrRestorePriorSelectionStateStock(card);
+
+      if (restored && restored.batchDuplicateOriginal) {
+        restored.batchDuplicateOriginal.resolution = null;
+        restored.batchDuplicateOriginal.resolvedPriorHoldingId = null;
+      }
+
+      return restored || card;
+    });
+
+    stockOcrUpdateMarkBatchDuplicates();
     stockOcrUpdateRefreshComparison();
     render();
     return;
@@ -37,6 +71,25 @@ app.addEventListener("change",event => {
   if (target.id === "stock-ocr-snapshot-enabled") {
     stockOcrUpdateSnapshotEnabled = target.checked;
     render();
+    return;
+  }
+
+  if (target.dataset.stockOcrIndex !== undefined &&
+      target.dataset.stockOcrPriorSelect === "true") {
+    const index = Number(target.dataset.stockOcrIndex);
+
+    if (target.value) {
+      stockOcrUpdateSelectPriorHolding(index,target.value);
+    } else {
+      const card = stockOcrUpdateCards[index];
+      if (card && card.priorSelectionOriginal) {
+        stockOcrUpdateCards[index] =
+          stockOcrRestorePriorSelectionStateStock(card);
+        stockOcrUpdateMarkBatchDuplicates();
+        stockOcrUpdateRefreshComparison();
+        render();
+      }
+    }
     return;
   }
 
@@ -51,7 +104,8 @@ app.addEventListener("change",event => {
         card.excludedByUser = !target.checked;
       }
 
-      stockOcrUpdateRefreshSnapshotState();
+      stockOcrUpdateMarkBatchDuplicates();
+      stockOcrUpdateRefreshComparison();
       render();
     }
     return;
@@ -83,6 +137,18 @@ app.addEventListener("click",event => {
     stockOcrUpdateClear();
   } else if (action === "stock-ocr-confirm-card") {
     stockOcrUpdateConfirmCard(Number(button.dataset.index));
+  } else if (action === "stock-ocr-new") {
+    stockOcrUpdateSetNew(Number(button.dataset.index));
+  } else if (action === "stock-ocr-exclude-card") {
+    stockOcrUpdateExcludeCard(
+      Number(button.dataset.index),
+      true
+    );
+  } else if (action === "stock-ocr-include-card") {
+    stockOcrUpdateExcludeCard(
+      Number(button.dataset.index),
+      false
+    );
   } else if (action === "stock-ocr-candidate") {
     const index = Number(button.dataset.index);
     const field = button.dataset.field;
@@ -91,12 +157,24 @@ app.addEventListener("click",event => {
 
     if (card && field &&
         Number.isInteger(candidateIndex)) {
-      stockOcrUpdateCards[index] =
-        stockOcrSelectCandidateStateStock(
-          card,
-          field,
-          candidateIndex
-        );
+      const next = stockOcrSelectCandidateStateStock(
+        card,
+        field,
+        candidateIndex
+      );
+
+      if (next && (field === "name" || field === "wrapper")) {
+        next.resolution = null;
+        next.resolvedPriorHoldingId = null;
+        delete next.priorSelectionOriginal;
+
+        if (next.batchDuplicateOriginal) {
+          next.batchDuplicateOriginal.resolution = null;
+          next.batchDuplicateOriginal.resolvedPriorHoldingId = null;
+        }
+      }
+
+      stockOcrUpdateCards[index] = next;
       stockOcrUpdateMarkBatchDuplicates();
       stockOcrUpdateRefreshComparison();
       render();
@@ -107,8 +185,20 @@ app.addEventListener("click",event => {
     const card = stockOcrUpdateCards[index];
 
     if (card && field) {
-      stockOcrUpdateCards[index] =
-        stockOcrClearCandidateStateStock(card,field);
+      const next = stockOcrClearCandidateStateStock(card,field);
+
+      if (next && (field === "name" || field === "wrapper")) {
+        next.resolution = null;
+        next.resolvedPriorHoldingId = null;
+        delete next.priorSelectionOriginal;
+
+        if (next.batchDuplicateOriginal) {
+          next.batchDuplicateOriginal.resolution = null;
+          next.batchDuplicateOriginal.resolvedPriorHoldingId = null;
+        }
+      }
+
+      stockOcrUpdateCards[index] = next;
       stockOcrUpdateMarkBatchDuplicates();
       stockOcrUpdateRefreshComparison();
       render();
