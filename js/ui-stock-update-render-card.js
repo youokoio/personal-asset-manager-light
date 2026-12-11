@@ -122,6 +122,135 @@ function stockOcrUpdateRenderCandidateOptions(
   section.appendChild(candidateSection);
 }
 
+function stockOcrUpdateRenderPriorHoldingSelect(
+  section,card,index
+) {
+  if (card.duplicate === true ||
+      card.batchDuplicate === true ||
+      card.excludedByUser === true ||
+      card.resolution === "exact") {
+    return;
+  }
+
+  const account = stockOcrUpdateGetAccount();
+  if (!account) return;
+
+  const options =
+    stockOcrGetAvailablePriorHoldingOptionsStateStock(
+      appData,
+      account.id,
+      stockOcrUpdateTargetDate,
+      stockOcrUpdateCards,
+      index
+    );
+
+  if (options.length === 0) return;
+
+  const wrapper = el("div","field");
+  const selectId = "stock-ocr-" + index + "-prior-holding";
+  const label = el("label","","過去商品との照合");
+  label.htmlFor = selectId;
+
+  const select = document.createElement("select");
+  select.id = selectId;
+  select.name = "priorHolding";
+  select.dataset.stockOcrIndex = String(index);
+  select.dataset.stockOcrPriorSelect = "true";
+
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = "過去商品から選択";
+  select.appendChild(blank);
+
+  for (const item of options) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent =
+      item.name + "（" + item.wrapper + "）・最終記録 " +
+      item.asOfDate +
+      (item.used ? "・他カードで選択中" : "");
+    option.disabled = item.used === true;
+    select.appendChild(option);
+  }
+
+  select.value = card.resolvedPriorHoldingId || "";
+  wrapper.append(label,select);
+  section.appendChild(wrapper);
+}
+
+function stockOcrUpdateRenderResolutionActions(
+  section,card,index
+) {
+  const resolutionLabels = {
+    exact:"過去商品と一致",
+    similar:"類似候補から選択済み",
+    prior:"過去商品から選択済み",
+    new:"新規商品として確定"
+  };
+
+  const resolutionLabel = card.excludedByUser === true
+    ? "今回は除外"
+    : resolutionLabels[card.resolution] || "未確定";
+
+  section.appendChild(el(
+    "div",
+    card.resolution || card.excludedByUser
+      ? "success"
+      : "help",
+    "商品照合：" + resolutionLabel
+  ));
+
+  if (card.duplicate === true ||
+      card.batchDuplicate === true) {
+    return;
+  }
+
+  if (card.excludedByUser === true) {
+    const includeButton = makeButton(
+      "保存対象に戻す",
+      "stock-ocr-include-card",
+      "secondary"
+    );
+    includeButton.dataset.index = String(index);
+    section.appendChild(includeButton);
+    return;
+  }
+
+  if (card.status === "recognized" &&
+      card.resolution !== "exact" &&
+      card.resolution !== "new") {
+    const newButton = makeButton(
+      card.resolution === "similar" ||
+      card.resolution === "prior"
+        ? "過去商品との照合を解除して再判定"
+        : "新規商品として確定",
+      "stock-ocr-new",
+      "secondary"
+    );
+    newButton.dataset.index = String(index);
+    section.appendChild(newButton);
+  }
+
+  if (card.status === "recognized" &&
+      card.resolution === "new") {
+    const resetButton = makeButton(
+      "新規商品の確定を解除",
+      "stock-ocr-new",
+      "secondary"
+    );
+    resetButton.dataset.index = String(index);
+    section.appendChild(resetButton);
+  }
+
+  const excludeButton = makeButton(
+    "今回は除外",
+    "stock-ocr-exclude-card",
+    "secondary"
+  );
+  excludeButton.dataset.index = String(index);
+  section.appendChild(excludeButton);
+}
+
 function stockOcrUpdateRenderCard(card,index) {
   const section = el("section","card");
   section.appendChild(el(
@@ -144,6 +273,12 @@ function stockOcrUpdateRenderCard(card,index) {
     "状態：" + statusLabel
   ));
 
+  stockOcrUpdateRenderResolutionActions(
+    section,
+    card,
+    index
+  );
+
   const selection = el("div","field");
   const checkboxLabel = el("label","","保存対象");
   const checkbox = document.createElement("input");
@@ -151,7 +286,8 @@ function stockOcrUpdateRenderCard(card,index) {
   checkbox.checked = card.selected !== false;
   checkbox.disabled = Boolean(
     card.duplicate || card.batchDuplicate ||
-    card.status !== "recognized"
+    card.status !== "recognized" ||
+    card.excludedByUser === true
   );
   checkbox.dataset.stockOcrIndex = String(index);
   checkbox.dataset.stockOcrSelect = "true";
@@ -171,6 +307,10 @@ function stockOcrUpdateRenderCard(card,index) {
   ));
   stockOcrUpdateRenderCandidateOptions(
     section,card,index,"wrapper","wrapper"
+  );
+
+  stockOcrUpdateRenderPriorHoldingSelect(
+    section,card,index
   );
 
   section.appendChild(stockOcrUpdateMakeSelect(
