@@ -63,6 +63,7 @@ function makeStockOcrRenderCardTest(overrides = {}) {
     costBasisSource:"value-minus-pnl",
     quantity:null,
     status:"recognized",
+    resolution:"exact",
     selected:true,
     duplicate:false,
     batchDuplicate:false,
