@@ -115,11 +115,22 @@ function renderStockOcrUpdate() {
     const snapshotState = stockOcrUpdateSnapshotState ||
       stockOcrUpdateRefreshSnapshotState();
 
-    if (!snapshotState.canAutoFill) {
+    const saveState =
+      stockOcrGetHoldingsSaveStateStateStock(
+        stockOcrUpdateCards
+      );
+
+    if (saveState.unresolvedCards.length > 0) {
       snapshotCard.appendChild(el(
         "div",
         "help",
-        "商品カードがすべて確定し、保存対象から外したカードがない場合に、商品別評価額の合計を自動反映します。現在は「確定後に反映」です。口座全体の評価額は手入力できます。"
+        "未確定の商品カードが残っています。商品別保有は保存されません。口座全体の履歴を追加する場合は、評価額を手入力してください。"
+      ));
+    } else if (!snapshotState.canAutoFill) {
+      snapshotCard.appendChild(el(
+        "div",
+        "help",
+        "商品カードに今回は除外した商品があるため、自動反映は行いません。口座全体の評価額を手入力してください。"
       ));
     }
 
@@ -136,11 +147,9 @@ function renderStockOcrUpdate() {
 
     app.appendChild(snapshotCard);
 
-    const selectedCount = stockOcrUpdateCards.filter(card =>
-      card.selected !== false &&
-      !card.duplicate &&
-      card.status === "recognized"
-    ).length;
+    const selectedCount = saveState.canSaveHoldings
+      ? saveState.selectedCards.length
+      : 0;
     const snapshotValue = toNumberOrNull(stockOcrUpdateSnapshotValue);
 
     const saveButton = makeButton(
