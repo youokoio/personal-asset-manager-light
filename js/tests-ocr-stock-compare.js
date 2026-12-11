@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ---------- S11b 株式OCRの比較・保存テスト ---------- */
@@ -29,6 +28,7 @@ function stockOcrMakeCompareCardTest(
 ) {
   return {
     status:"recognized",
+    resolution:"exact",
     selected:true,
     name,
     wrapper,
