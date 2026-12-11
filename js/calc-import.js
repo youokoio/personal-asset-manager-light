@@ -284,6 +284,8 @@ function getBulkAutoCalcFieldsS21(account) {
 }
 
 function calculateBulkAutoCalcFieldS21(row,account,targetField) {
+  if (account && getCategory(account) === "fx") return null;
+
   const fields = getBulkAutoCalcFieldsS21(account);
   if (!fields || !fields.includes(targetField)) return null;
 
