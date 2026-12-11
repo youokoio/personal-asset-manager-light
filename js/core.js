@@ -2,7 +2,7 @@
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "S21-v4";
+const APP_VERSION = "S21-v5";
 const SPEC_VERSION = "v1.33";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 6;
@@ -25,10 +25,6 @@ const INITIAL_CASHFLOW_CATEGORIES = [
   {id:"cfcat-支出-食費",kind:"支出",name:"食費",sortOrder:1,active:true,isOther:false},
   {id:"cfcat-支出-光熱費",kind:"支出",name:"光熱費",sortOrder:2,active:true,isOther:false},
   {id:"cfcat-支出-通信費",kind:"支出",name:"通信費",sortOrder:3,active:true,isOther:false},
-  {id:"cfcat-支出-保険",kind:"支出",name:"保険",sortOrder:4,active:true,isOther:false},
-  {id:"cfcat-支出-交通費",kind:"支出",name:"交通費",sortOrder:5,active:true,isOther:false},
-  {id:"cfcat-支出-医療・教育",kind:"支出",name:"医療・教育",sortOrder:6,active:true,isOther:false},
-  {id:"cfcat-支出-娯楽・交際",kind:"支出",name:"娯楽・交際",sortOrder:7,active:true,isOther:false},
   {id:"cfcat-支出-その他",kind:"支出",name:"その他",sortOrder:8,active:true,isOther:true},
   {id:"cfcat-収入-給与",kind:"収入",name:"給与",sortOrder:0,active:true,isOther:false},
   {id:"cfcat-収入-賞与",kind:"収入",name:"賞与",sortOrder:1,active:true,isOther:false},
