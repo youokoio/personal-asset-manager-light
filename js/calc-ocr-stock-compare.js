@@ -114,19 +114,27 @@ function stockOcrFindSimilarNamesCompareStock(
       Math.min(normalizedName.length,candidateName.length)
     );
 
-    let commonSuffixLength = 0;
-    while (
-      commonSuffixLength < normalizedName.length &&
-      commonSuffixLength < candidateName.length &&
-      normalizedName[normalizedName.length - 1 - commonSuffixLength] ===
-        candidateName[candidateName.length - 1 - commonSuffixLength]
-    ) {
-      commonSuffixLength += 1;
-    }
+    const differentTrailingAlphaNumeric =
+      normalizedName.length === candidateName.length &&
+      normalizedName.slice(0,-1) === candidateName.slice(0,-1) &&
+      /[a-z0-9]$/.test(normalizedName) &&
+      /[a-z0-9]$/.test(candidateName) &&
+      normalizedName[normalizedName.length - 1] !==
+        candidateName[candidateName.length - 1];
 
-    if (commonSuffixLength < 2) continue;
+    if (differentTrailingAlphaNumeric) continue;
 
-    if (distance <= limit) {
+    const lengthDifference = Math.abs(
+      normalizedName.length - candidateName.length
+    );
+    const prefixOrSuffixExtension = lengthDifference <= 2 && (
+      normalizedName.startsWith(candidateName) ||
+      candidateName.startsWith(normalizedName) ||
+      normalizedName.endsWith(candidateName) ||
+      candidateName.endsWith(normalizedName)
+    );
+
+    if (prefixOrSuffixExtension || distance <= limit) {
       found.set(candidateName,item.name);
     }
   }
