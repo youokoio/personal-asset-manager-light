@@ -814,4 +814,83 @@ function registerStockOcrComparisonTests(context) {
     assert(result.cards[0].similarNames.length === 0,
       "異なる商品名が類似候補として誤検出されています。");
   });
+
+  runTest("S21a類似候補①：末尾の年号だけが異なる商品を候補にしない",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-year","account-a","架空ファンド2024",
+      "特定","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "架空ファンド2025","特定",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+
+    assert(result.cards[0].comparison === "new",
+      "年号の末尾だけが異なる商品が既存商品として照合されています。");
+    assert(result.cards[0].similarNames.length === 0,
+      "年号の末尾だけが異なる商品が類似候補として検出されています。");
+  });
+
+  runTest("S21a類似候補②：OCRの1文字誤認識を候補にする",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-index","account-a","インデックス",
+      "特定","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "インデツクス","特定",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+
+    assert(result.cards[0].comparison === "new",
+      "OCRの誤認識候補が既存商品へ自動的に紐付いています。");
+    assert(result.cards[0].similarNames.includes("インデックス"),
+      "OCRの1文字誤認識が類似候補として検出されていません。");
+  });
+
+  runTest("S21a類似候補③：別wrapperの商品を候補にしない",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-wrapper","account-a","架空バランスファンド",
+      "NISA成長","2026-11-30",100000,90000,10000
+    );
+    const card = stockOcrMakeCompareCardTest(
+      "架空バランスファンド改","特定",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      stockOcrMakeCompareDataTest([previous]),
+      "account-a",[card],"2026-12-10"
+    );
+
+    assert(result.cards[0].comparison === "new",
+      "別wrapperの商品が既存商品として照合されています。");
+    assert(result.cards[0].similarNames.length === 0,
+      "別wrapperの商品が類似候補として検出されています。");
+  });
+
+  runTest("S21a類似候補④：別口座の商品を候補にしない",() => {
+    const previous = stockOcrMakeCompareHoldingTest(
+      "previous-account","account-b","架空バランスファンド",
+      "特定","2026-11-30",100000,90000,10000
+    );
+    const data = stockOcrMakeCompareDataTest([previous]);
+    data.accounts.push({
+      id:"account-b",category:"stock",name:"別の架空証券口座"
+    });
+    const card = stockOcrMakeCompareCardTest(
+      "架空バランスファンド改","特定",110000,100000,10000
+    );
+    const result = stockOcrCompareCardsStock(
+      data,"account-a",[card],"2026-12-10"
+    );
+
+    assert(result.cards[0].comparison === "new",
+      "別口座の商品が既存商品として照合されています。");
+    assert(result.cards[0].similarNames.length === 0,
+      "別口座の商品が類似候補として検出されています。");
+  });
 }
