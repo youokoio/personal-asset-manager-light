@@ -337,6 +337,263 @@ function stockOcrResetCandidateStateStock(card) {
   return next;
 }
 
+const STOCK_OCR_RESOLUTIONS_STATE = [
+  "exact",
+  "similar",
+  "prior",
+  "new"
+];
+
+function stockOcrIsResolvedCardStateStock(card) {
+  if (!card ||
+      card.status !== "recognized" ||
+      card.batchDuplicate === true) {
+    return false;
+  }
+
+  if (card.duplicate === true) return true;
+  return STOCK_OCR_RESOLUTIONS_STATE.includes(card.resolution);
+}
+
+function stockOcrGetHoldingsSaveStateStateStock(cards) {
+  const cardList = Array.isArray(cards) ? cards : [];
+  const selectedCards = cardList.filter(card =>
+    card &&
+    card.duplicate !== true &&
+    card.selected !== false &&
+    card.excludedByUser !== true
+  );
+  const unresolvedCards = selectedCards.filter(card =>
+    !stockOcrIsResolvedCardStateStock(card)
+  );
+
+  return {
+    selectedCards,
+    unresolvedCards,
+    canSaveHoldings:selectedCards.length > 0 &&
+      unresolvedCards.length === 0
+  };
+}
+
+function stockOcrGetPriorHoldingOptionsStateStock(
+  data,accountId,targetDate
+) {
+  if (!data ||
+      !Array.isArray(data.holdings) ||
+      !isValidFxDateForStorage(targetDate)) {
+    return [];
+  }
+
+  const latestByProduct = new Map();
+
+  for (const item of data.holdings) {
+    if (!item ||
+        item.accountId !== accountId ||
+        typeof item.id !== "string" ||
+        !item.id ||
+        typeof item.name !== "string" ||
+        !item.name.trim() ||
+        !HOLDING_WRAPPERS.includes(item.wrapper) ||
+        !isValidFxDateForStorage(item.asOfDate) ||
+        item.asOfDate >= targetDate) {
+      continue;
+    }
+
+    const normalizedName =
+      stockOcrNormalizeCompareNameStock(item.name);
+    if (!normalizedName) continue;
+
+    const key = JSON.stringify([normalizedName,item.wrapper]);
+    const current = latestByProduct.get(key);
+
+    if (!current ||
+        item.asOfDate > current.asOfDate ||
+        (item.asOfDate === current.asOfDate &&
+         String(item.recordedAt || "") >
+           String(current.recordedAt || ""))) {
+      latestByProduct.set(key,{
+        id:item.id,
+        name:item.name,
+        wrapper:item.wrapper,
+        kind:item.kind || null,
+        asOfDate:item.asOfDate,
+        recordedAt:item.recordedAt || null
+      });
+    }
+  }
+
+  return Array.from(latestByProduct.values()).sort((a,b) =>
+    a.name.localeCompare(b.name,"ja") ||
+    a.wrapper.localeCompare(b.wrapper,"ja")
+  );
+}
+
+function stockOcrGetAvailablePriorHoldingOptionsStateStock(
+  data,accountId,targetDate,cards,currentIndex
+) {
+  const usedIds = new Set();
+
+  (Array.isArray(cards) ? cards : []).forEach((card,index) => {
+    if (!card ||
+        index === currentIndex ||
+        card.selected === false ||
+        card.excludedByUser === true) {
+      return;
+    }
+
+    const originalId = card.batchDuplicateOriginal
+      ? card.batchDuplicateOriginal.resolvedPriorHoldingId
+      : null;
+    const originalExactId = card.batchDuplicateOriginal &&
+      card.batchDuplicateOriginal.resolution === "exact" &&
+      card.previousHolding
+        ? card.previousHolding.id
+        : null;
+    const exactId = card.resolution === "exact" &&
+      card.previousHolding
+        ? card.previousHolding.id
+        : null;
+    const holdingId = card.resolvedPriorHoldingId ||
+      originalId ||
+      originalExactId ||
+      exactId;
+
+    if (typeof holdingId === "string" && holdingId) {
+      usedIds.add(holdingId);
+    }
+  });
+
+  return stockOcrGetPriorHoldingOptionsStateStock(
+    data,accountId,targetDate
+  ).map(item => ({
+    ...item,
+    used:usedIds.has(item.id)
+  }));
+}
+
+function stockOcrSelectPriorHoldingStateStock(
+  card,holding,resolution = "prior"
+) {
+  if (!card ||
+      !holding ||
+      typeof holding.id !== "string" ||
+      !holding.id ||
+      typeof holding.name !== "string" ||
+      !holding.name.trim() ||
+      !HOLDING_WRAPPERS.includes(holding.wrapper) ||
+      !["similar","prior"].includes(resolution)) {
+    return null;
+  }
+
+  const original = card.priorSelectionOriginal || {
+    name:card.name,
+    wrapper:card.wrapper,
+    nameField:card.fields && card.fields.name
+      ? {...card.fields.name}
+      : null,
+    wrapperField:card.fields && card.fields.wrapper
+      ? {...card.fields.wrapper}
+      : null,
+    reasons:Array.isArray(card.reasons)
+      ? card.reasons.slice()
+      : []
+  };
+  const next = {
+    ...card,
+    fields:{...(card.fields || {})},
+    priorSelectionOriginal:original,
+    name:holding.name,
+    wrapper:holding.wrapper,
+    resolution,
+    resolvedPriorHoldingId:holding.id,
+    reasons:(Array.isArray(card.reasons) ? card.reasons : [])
+      .filter(reason =>
+        reason !== "商品名を確定できません。" &&
+        reason !== "商品名を確定してください。" &&
+        reason !== "wrapperを確定できません。" &&
+        reason !== "wrapperを確定してください。"
+      )
+  };
+
+  if (next.candidateSelections) {
+    delete next.candidateSelections.name;
+    delete next.candidateSelections.wrapper;
+    if (Object.keys(next.candidateSelections).length === 0) {
+      delete next.candidateSelections;
+      delete next.candidateOriginals;
+    }
+  }
+
+  next.fields.name = {
+    ...(next.fields.name || {}),
+    value:next.name,
+    status:"recognized",
+    source:"manual-prior"
+  };
+  next.fields.wrapper = {
+    ...(next.fields.wrapper || {}),
+    value:next.wrapper,
+    status:"recognized",
+    source:"manual-prior"
+  };
+
+  const result = stockOcrGetCandidateIssuesStateStock(next);
+  next.integrity = result.integrity;
+  next.reasons = result.issues;
+  next.status = result.issues.length === 0
+    ? "recognized"
+    : "needs-confirmation";
+  next.manualConfirmed = next.status === "recognized";
+
+  return next;
+}
+
+function stockOcrRestorePriorSelectionStateStock(card) {
+  if (!card) return null;
+
+  const original = card.priorSelectionOriginal;
+  if (!original) {
+    return {
+      ...card,
+      resolution:null,
+      resolvedPriorHoldingId:null
+    };
+  }
+
+  const next = {
+    ...card,
+    name:original.name,
+    wrapper:original.wrapper,
+    fields:{...(card.fields || {})},
+    reasons:Array.isArray(original.reasons)
+      ? original.reasons.slice()
+      : [],
+    resolution:null,
+    resolvedPriorHoldingId:null
+  };
+  if (original.nameField) {
+    next.fields.name = {...original.nameField};
+  } else {
+    delete next.fields.name;
+  }
+  if (original.wrapperField) {
+    next.fields.wrapper = {...original.wrapperField};
+  } else {
+    delete next.fields.wrapper;
+  }
+  delete next.priorSelectionOriginal;
+
+  const result = stockOcrGetCandidateIssuesStateStock(next);
+  next.integrity = result.integrity;
+  next.reasons = result.issues;
+  next.status = result.issues.length === 0
+    ? "recognized"
+    : "needs-confirmation";
+  next.manualConfirmed = next.status === "recognized";
+
+  return next;
+}
+
 /* ---------- 口座全体snapshot ---------- */
 
 function stockOcrBuildAccountSnapshotStateStock(
@@ -354,8 +611,7 @@ function stockOcrBuildAccountSnapshotStateStock(
   const allConfirmed = cardList.length > 0 &&
     cardList.every(card =>
       card &&
-      card.status === "recognized" &&
-      card.batchDuplicate !== true
+      stockOcrIsResolvedCardStateStock(card)
     );
 
   const allSelected = cardList.length > 0 &&
