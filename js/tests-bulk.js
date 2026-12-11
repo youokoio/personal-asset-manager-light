@@ -1,4 +1,3 @@
-
 "use strict";
 
 function registerBulkTests(context) {
@@ -594,6 +593,12 @@ function registerBulkTests(context) {
     const centralFx = data.accounts.find(
       account => account.name === "セントラル短資FX"
     );
+    const click365 = data.accounts.find(
+      account => account.name === "クリック365"
+    );
+    const lionFx = data.accounts.find(
+      account => account.name === "LION FX"
+    );
 
     const makeRow = (date,accountName,fields) => {
       const parsed = parseBulkImportTsv(
@@ -635,9 +640,20 @@ function registerBulkTests(context) {
       }),
       makeRow("2026-11-10","セントラル短資FX",{
         effectivePrincipal:1000,
-        pnl:-100
+        pnl:-100,
+        swapTotal:20
       }),
-      makeRow("2026-11-11","GMOコイン",{
+      makeRow("2026-11-11","クリック365",{
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
+      }),
+      makeRow("2026-11-12","LION FX",{
+        effectivePrincipal:1000,
+        pnl:-100,
+        swapTotal:20
+      }),
+      makeRow("2026-11-13","GMOコイン",{
         effectivePrincipal:0,
         pnl:0
       })
@@ -647,6 +663,8 @@ function registerBulkTests(context) {
     assert(crypto !== undefined,"GMOコイン口座が見つかりません。");
     assert(lightFx !== undefined,"LIGHT FX口座が見つかりません。");
     assert(centralFx !== undefined,"セントラル短資FX口座が見つかりません。");
+    assert(click365 !== undefined,"クリック365口座が見つかりません。");
+    assert(lionFx !== undefined,"LION FX口座が見つかりません。");
 
     const result = calculateMissingBulkImportValuesS21(
       rows,
@@ -663,9 +681,13 @@ function registerBulkTests(context) {
       "FXの総資産が920になっていません。");
     assert(result.rows[4].swapTotal === 20,
       "FXの累計スワップが20になっていません。");
-    assert(result.rows[5].value === 900,
-      "スワップ自動計算対象外FXの総資産が900になっていません。");
-    assert(result.rows[6].value === 0,
+    assert(result.rows[5].value === 920,
+      "セントラル短資FXの総資産に累計スワップが加算されていません。");
+    assert(result.rows[6].value === 920,
+      "クリック365の総資産に累計スワップが加算されていません。");
+    assert(result.rows[7].value === 920,
+      "LION FXの総資産に累計スワップが加算されていません。");
+    assert(result.rows[8].value === 0,
       "ゼロを有効な数値として計算できていません。");
   });
 
