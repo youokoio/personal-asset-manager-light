@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ---------- S3b 履歴一括入力：列定義 ---------- */
@@ -310,7 +309,9 @@ function calculateBulkAutoCalcFieldS21(row,account,targetField) {
 }
 
 function getBulkAutoCalcMismatchS21(row,account) {
-  const fields = getBulkAutoCalcFieldsS21(account);
+  const fields = getCategory(account) === "fx"
+    ? ["value","effectivePrincipal","pnl","swapTotal"]
+    : getBulkAutoCalcFieldsS21(account);
   if (!fields ||
       !fields.every(field => isFiniteMetricValue(row[field]))) {
     return null;
