@@ -273,9 +273,7 @@ function getBulkAutoCalcFieldsS21(account) {
   const category = getCategory(account);
 
   if (category === "fx") {
-    return account.autoCalc === "swap"
-      ? ["value","effectivePrincipal","pnl","swapTotal"]
-      : ["value","effectivePrincipal","pnl"];
+    return ["value","effectivePrincipal","pnl","swapTotal"];
   }
 
   if (category === "stock" || category === "crypto") {
@@ -309,9 +307,7 @@ function calculateBulkAutoCalcFieldS21(row,account,targetField) {
 }
 
 function getBulkAutoCalcMismatchS21(row,account) {
-  const fields = getCategory(account) === "fx"
-    ? ["value","effectivePrincipal","pnl","swapTotal"]
-    : getBulkAutoCalcFieldsS21(account);
+  const fields = getBulkAutoCalcFieldsS21(account);
   if (!fields ||
       !fields.every(field => isFiniteMetricValue(row[field]))) {
     return null;
