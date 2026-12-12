@@ -266,11 +266,7 @@ function stockOcrCompareCardsStock(
           comparison = "unchanged";
         }
 
-        if (typeof previous.costBasis === "number" &&
-            previous.costBasis !== 0) {
-          wrapperWarning =
-            Math.abs(costDifference / previous.costBasis) > 0.5;
-        }
+        wrapperWarning = false;
       }
 
       if (typeof card.quantity === "number" &&
