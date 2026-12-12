@@ -331,6 +331,36 @@ function registerStockOcrTests(context) {
     );
   });
 
+  runTest("S22a①：iDeCoの外国株式見出し・損益率丸め",() => {
+    const text = [
+      "外国株式",
+      "楽天・プラス・S&P 500インデックス・ファンド",
+      "時価評価額",
+      "評価損益",
+      "245,792円",
+      "+23,804円（+10.7%）"
+    ].join("\n");
+    const result = parseStockOcrText(
+      text,stockOcrGetTestRuleStock("ideco")
+    );
+    stockOcrAssertCardCountStock(
+      assert,result,1,"iDeCoの外国株式見出しから商品カードを切り出せません。"
+    );
+    const card = result.cards[0];
+    assert(card.name === "楽天・プラス・S&P 500インデックス・ファンド",
+      "iDeCoの商品名が正しく取得されていません。");
+    assert(card.value === 245792,
+      "iDeCoの評価額245792円が取得できていません。");
+    assert(card.pnl === 23804,
+      "iDeCoの評価損益23804円が取得できていません。");
+    assert(card.costBasis === 221988,
+      "iDeCoの取得額221988円が計算されていません。");
+    assert(card.integrity.status === "ok",
+      "表示率10.7%と計算率10.7231%が小数1桁丸めで一致していません。");
+    assert(card.status === "recognized",
+      "iDeCoの商品カードが認識済みになっていません。");
+  });
+
   runTest("S11b⑬：企業型DCの正常カード分割",() => {
     const result = stockOcrRunFixtureStock(
       "corporate-dc","normal"
@@ -616,14 +646,14 @@ function registerStockOcrTests(context) {
       assert(card.value === value,fixture + " の評価額が一致しません。");
       assert(card.pnl === pnl,fixture + " の評価損益が一致しません。");
       assert(card.costBasis === costBasis,fixture + " の取得額が一致しません。");
-      assert(card.rateCheck.status === "matched",
-        fixture + " が検算一致になっていません。");
-      assert(card.rateCheck.actualRate === rate,
-        fixture + " の評価損益率が一致しません。");
+      assert(card.rateCheck.status === "not-used",
+        fixture + " の損益率が照合対象外になっていません。");
+      assert(card.rateCheck.actualRate === null,
+        fixture + " の損益率が照合用データとして残っています。");
       assert(card.status === "recognized",
         fixture + " が認識済みになっていません。");
-      assert(Math.abs(card.rateCheck.difference) <= 0.05,
-        fixture + " の検算差が許容差を超えています。");
+      assert(card.integrity.status === "ok",
+        fixture + " の評価額・取得額・評価損益が一致していません。");
     }
   });
 
@@ -639,15 +669,15 @@ function registerStockOcrTests(context) {
       "連結表示の評価額25377円が取得できていません。");
     assert(negative.cards[0].pnl === -5364,
       "連結表示の評価損益-5364円が取得できていません。");
-    assert(negative.cards[0].rateCheck.status === "matched",
-      "連結表示のマイナス率が検算一致になっていません。");
+    assert(negative.cards[0].rateCheck.status === "not-used",
+      "連結表示のマイナス率が照合対象外になっていません。");
 
     assert(positive.cards[0].value === 11177,
       "連結表示の評価額11177円が取得できていません。");
     assert(positive.cards[0].pnl === 1177,
       "連結表示の評価損益1177円が取得できていません。");
-    assert(positive.cards[0].rateCheck.status === "matched",
-      "連結表示のプラス率が検算一致になっていません。");
+    assert(positive.cards[0].rateCheck.status === "not-used",
+      "連結表示のプラス率が照合対象外になっていません。");
   });
 
   runTest("S11b追補A③：円のない評価額",() => {
@@ -696,8 +726,8 @@ function registerStockOcrTests(context) {
       "順序変更後の評価額が一致しません。");
     assert(result.cards[0].pnl === 22702,
       "口座区分より前の評価損益が取得できていません。");
-    assert(result.cards[0].rateCheck.status === "matched",
-      "順序変更カードの検算が一致していません。");
+    assert(result.cards[0].rateCheck.status === "not-used",
+      "順序変更カードの損益率が照合対象外になっていません。");
   });
 
   runTest("S11b追補A⑤：検算不一致・複数候補・率なし",() => {
@@ -713,12 +743,14 @@ function registerStockOcrTests(context) {
       "+10.00%"
     ].join("\n");
     const wrongRate = parseStockOcrText(wrongRateText,rule);
-    stockOcrAssertNeedsConfirmationStock(
-      assert,wrongRate.cards[0],"検算不一致が要確認になっていません。"
-    );
-    assert(wrongRate.cards[0].value === null &&
-      wrongRate.cards[0].pnl === null,
-      "検算不一致なのに金額が自動確定されています。");
+    assert(wrongRate.cards[0].status === "recognized",
+      "損益率が不一致でも金額が確定しているカードが認識済みになっていません。");
+    assert(wrongRate.cards[0].value === 155122 &&
+      wrongRate.cards[0].pnl === 22702 &&
+      wrongRate.cards[0].costBasis === 132420,
+      "損益率の不一致によって評価額・評価損益・取得額が阻害されています。");
+    assert(wrongRate.cards[0].rateCheck.status === "not-used",
+      "楽天証券の損益率が照合対象外になっていません。");
 
     const ambiguousText = [
       "保有商品詳細（すべて）",
@@ -750,13 +782,16 @@ function registerStockOcrTests(context) {
       "-5,364円"
     ].join("\n");
     const noRate = parseStockOcrText(noRateText,rule);
-    stockOcrAssertNeedsConfirmationStock(
-      assert,noRate.cards[0],"率がないカードが要確認になっていません。"
-    );
+    assert(noRate.cards[0].status === "recognized",
+      "損益率が表示されないカードが認識済みになっていません。");
     assert(noRate.cards[0].value === 25377,
-      "率なしカードの符号なし評価額が仮割り当てされていません。");
+      "率なしカードの符号なし評価額が確定されていません。");
     assert(noRate.cards[0].pnl === -5364,
-      "率なしカードの符号つき評価損益が仮割り当てされていません。");
+      "率なしカードの符号つき評価損益が確定されていません。");
+    assert(noRate.cards[0].costBasis === 30741,
+      "率なしカードの取得額30741円が計算されていません。");
+    assert(noRate.cards[0].rateCheck.status === "not-used",
+      "損益率がないカードの率照合が対象外になっていません。");
   });
 
   runTest("S11b追補A⑥：商品名の折り返し・終端・空欄",() => {
