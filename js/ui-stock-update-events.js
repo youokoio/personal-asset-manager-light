@@ -1,7 +1,18 @@
+
 /* ---------- S11b 画面イベント ---------- */
 
 app.addEventListener("input",event => {
   const target = event.target;
+
+  if (target.dataset.stockOcrMissingId !== undefined &&
+      target.dataset.stockOcrMissingField) {
+    stockOcrUpdateSetMissingPriorValue(
+      target.dataset.stockOcrMissingId,
+      target.dataset.stockOcrMissingField,
+      target.value
+    );
+    return;
+  }
 
   if (target.id === "stock-ocr-paste") {
     stockOcrUpdatePasteText = target.value;
@@ -127,7 +138,11 @@ app.addEventListener("click",event => {
 
   const action = button.dataset.action;
 
-  if (action === "stock-ocr-back") {
+  if (action === "stock-ocr-missing-add") {
+    stockOcrUpdateAddMissingPriorHolding(
+      button.dataset.holdingId
+    );
+  } else if (action === "stock-ocr-back") {
     closeStockOcrUpdate();
     render();
     window.scrollTo(0,0);
