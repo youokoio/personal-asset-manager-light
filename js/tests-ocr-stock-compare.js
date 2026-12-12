@@ -145,8 +145,8 @@ function registerStockOcrComparisonTests(context) {
 
     assert(result.cards[0].costDifference === 60000,
       "取得額の増加が60,000円になっていません。");
-    assert(result.cards[0].wrapperWarning === true,
-      "取得額が50%を超えて増加した警告がありません。");
+    assert(result.cards[0].wrapperWarning === false,
+      "取得額の増加に対するwrapper警告が無効になっていません。");
   });
 
   runTest("S11b比較④：取得額がnullの場合",() => {
