@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S11b 株式の月次更新画面 ---------- */
@@ -426,6 +427,117 @@ function stockOcrGetPriorHoldingOptionsStateStock(
     a.name.localeCompare(b.name,"ja") ||
     a.wrapper.localeCompare(b.wrapper,"ja")
   );
+}
+
+function stockOcrGetMissingPriorHoldingsStateStock(
+  data,accountId,targetDate,cards
+) {
+  const cardList = Array.isArray(cards) ? cards : [];
+  const currentKeys = new Set();
+  const usedIds = new Set();
+
+  for (const card of cardList) {
+    if (!card) continue;
+
+    if (typeof card.name === "string" &&
+        card.name.trim() &&
+        card.wrapper) {
+      currentKeys.add(JSON.stringify([
+        stockOcrNormalizeCompareNameStock(card.name),
+        card.wrapper
+      ]));
+    }
+
+    const originalId = card.batchDuplicateOriginal
+      ? card.batchDuplicateOriginal.resolvedPriorHoldingId
+      : null;
+    const exactId = card.resolution === "exact" &&
+      card.previousHolding
+        ? card.previousHolding.id
+        : null;
+    const holdingId = card.resolvedPriorHoldingId ||
+      originalId ||
+      exactId;
+
+    if (typeof holdingId === "string" && holdingId) {
+      usedIds.add(holdingId);
+    }
+  }
+
+  return stockOcrGetPriorHoldingOptionsStateStock(
+    data,accountId,targetDate
+  ).filter(item =>
+    !currentKeys.has(JSON.stringify([
+      stockOcrNormalizeCompareNameStock(item.name),
+      item.wrapper
+    ])) &&
+    !usedIds.has(item.id)
+  );
+}
+
+function stockOcrCreateMissingPriorHoldingCardStateStock(
+  holding,values
+) {
+  if (!holding ||
+      typeof holding.id !== "string" ||
+      !holding.id ||
+      typeof holding.name !== "string" ||
+      !holding.name.trim() ||
+      !HOLDING_WRAPPERS.includes(holding.wrapper) ||
+      !isValidFxDateForStorage(holding.asOfDate) ||
+      !values ||
+      typeof values.name !== "string" ||
+      !values.name.trim() ||
+      !HOLDING_WRAPPERS.includes(values.wrapper) ||
+      !HOLDING_KINDS.includes(values.kind) ||
+      typeof values.value !== "number" ||
+      !Number.isFinite(values.value)) {
+    return null;
+  }
+
+  const name = values.name.trim();
+
+  return {
+    name,
+    wrapper:values.wrapper,
+    kind:values.kind,
+    value:values.value,
+    quantity:null,
+    costBasis:null,
+    pnl:null,
+    rate:null,
+    status:"recognized",
+    resolution:"prior",
+    resolvedPriorHoldingId:holding.id,
+    selected:true,
+    duplicate:false,
+    batchDuplicate:false,
+    excludedByUser:false,
+    manualConfirmed:true,
+    fields:{
+      name:{
+        value:name,
+        status:"recognized",
+        source:"manual-missing"
+      },
+      wrapper:{
+        value:values.wrapper,
+        status:"recognized",
+        source:"manual-missing"
+      },
+      kind:{
+        value:values.kind,
+        status:"recognized",
+        source:"manual-missing"
+      },
+      value:{
+        value:values.value,
+        status:"recognized",
+        source:"manual-missing"
+      }
+    },
+    reasons:[]
+  };
 }
 
 function stockOcrGetAvailablePriorHoldingOptionsStateStock(
