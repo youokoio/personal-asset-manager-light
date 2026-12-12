@@ -1,6 +1,7 @@
+
 "use strict";
 
-const CACHE_NAME = "pam2-S21b-v2";
+const CACHE_NAME = "pam2-S21c-v1";
 const APP_FILES = [
   "./index.html",
   "./style.css",
