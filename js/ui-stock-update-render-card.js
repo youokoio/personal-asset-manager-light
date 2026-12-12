@@ -424,6 +424,89 @@ function stockOcrUpdateRenderCard(card,index) {
   return section;
 }
 
+function stockOcrUpdateRenderMissingPriorHoldings() {
+  const holdings = stockOcrUpdateGetMissingPriorHoldings();
+  if (!Array.isArray(holdings) || holdings.length === 0) return;
+
+  const section = el("section","card");
+  section.appendChild(el("h3","","今回のOCRで未確認"));
+  section.appendChild(el(
+    "div",
+    "help",
+    "過去商品が今回のOCRにありません。保有終了とは扱いません。現在も保有している場合のみ、今回の情報を入力して追加してください。"
+  ));
+
+  for (const holding of holdings) {
+    const item = el("div","field");
+    item.appendChild(el(
+      "div",
+      "metric-sub",
+      holding.name + " ／ " + holding.wrapper +
+        " ・最終記録 " + holding.asOfDate
+    ));
+
+    const values = stockOcrUpdateGetMissingPriorValues(holding);
+    const fields = [
+      {name:"name",label:"商品名",value:values.name || holding.name},
+      {name:"wrapper",label:"wrapper",value:values.wrapper || holding.wrapper},
+      {name:"kind",label:"種別",value:values.kind || ""},
+      {name:"value",label:"評価額",value:values.value === null || values.value === undefined ? "" : String(values.value)}
+    ];
+
+    for (const field of fields) {
+      const wrapper = el("div","field");
+      const inputId = "stock-ocr-missing-" + holding.id + "-" + field.name;
+      const label = el("label","",field.label);
+      label.htmlFor = inputId;
+
+      let input;
+      if (field.name === "wrapper" || field.name === "kind") {
+        input = document.createElement("select");
+        const choices = field.name === "wrapper"
+          ? HOLDING_WRAPPERS
+          : HOLDING_KINDS;
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = "未選択";
+        input.appendChild(blank);
+        for (const choice of choices) {
+          const option = document.createElement("option");
+          option.value = choice;
+          option.textContent = choice;
+          input.appendChild(option);
+        }
+      } else {
+        input = document.createElement("input");
+        input.type = "text";
+        input.autocomplete = "off";
+        if (field.name === "value") input.inputMode = "decimal";
+      }
+
+      input.id = inputId;
+      input.value = field.value;
+      input.dataset.stockOcrMissingId = holding.id;
+      input.dataset.stockOcrMissingField = field.name;
+      wrapper.append(label,input);
+      item.appendChild(wrapper);
+    }
+
+    const addButton = makeButton(
+      "今回の保有商品として追加",
+      "stock-ocr-missing-add",
+      "secondary"
+    );
+    addButton.dataset.holdingId = holding.id;
+    item.appendChild(addButton);
+    section.appendChild(item);
+  }
+
+  if (stockOcrUpdateMissingPriorError) {
+    section.appendChild(el("div","error",stockOcrUpdateMissingPriorError));
+  }
+
+  app.appendChild(section);
+}
+
 function stockOcrUpdateRenderComparison() {
   const result = stockOcrUpdateComparison;
   if (!result || !result.aggregateComparison) return;
@@ -478,4 +561,5 @@ function stockOcrUpdateRenderComparison() {
   }
 
   app.appendChild(card);
+  stockOcrUpdateRenderMissingPriorHoldings();
 }
