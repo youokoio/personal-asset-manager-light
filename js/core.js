@@ -1,9 +1,8 @@
-
 "use strict";
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "S21c-v1";
+const APP_VERSION = "S22a-v1";
 const SPEC_VERSION = "v1.33";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 6;
