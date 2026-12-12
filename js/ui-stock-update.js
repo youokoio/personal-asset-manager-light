@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S11b 株式の月次更新画面 ---------- */
@@ -9,6 +10,8 @@ let stockOcrUpdateTargetDate = "";
 let stockOcrUpdatePasteText = "";
 let stockOcrUpdateCards = [];
 let stockOcrUpdateComparison = null;
+let stockOcrUpdateMissingPriorValues = {};
+let stockOcrUpdateMissingPriorError = "";
 let stockOcrUpdateSnapshotEnabled = true;
 let stockOcrUpdateSnapshotValue = "";
 let stockOcrUpdateSnapshotManual = false;
@@ -26,6 +29,8 @@ function openStockOcrUpdate(accountId = null) {
   stockOcrUpdatePasteText = "";
   stockOcrUpdateCards = [];
   stockOcrUpdateComparison = null;
+  stockOcrUpdateMissingPriorValues = {};
+  stockOcrUpdateMissingPriorError = "";
   stockOcrUpdateSnapshotEnabled = true;
   stockOcrUpdateSnapshotValue = "";
   stockOcrUpdateSnapshotManual = false;
@@ -277,6 +282,8 @@ function stockOcrUpdateParse() {
 
   stockOcrUpdateSnapshotManual = false;
   stockOcrUpdateSnapshotValue = "";
+  stockOcrUpdateMissingPriorValues = {};
+  stockOcrUpdateMissingPriorError = "";
 
   try {
     const parsed = parseStockOcrText(
@@ -512,10 +519,110 @@ function stockOcrUpdateExcludeCard(index,excluded) {
   render();
 }
 
+function stockOcrUpdateGetMissingPriorHoldings() {
+  const account = stockOcrUpdateGetAccount();
+  if (!account ||
+      !isValidFxDateForStorage(stockOcrUpdateTargetDate)) {
+    return [];
+  }
+
+  return stockOcrGetMissingPriorHoldingsStateStock(
+    appData,
+    account.id,
+    stockOcrUpdateTargetDate,
+    stockOcrUpdateCards
+  );
+}
+
+function stockOcrUpdateGetMissingPriorValues(holding) {
+  if (!holding || typeof holding.id !== "string") return null;
+
+  return stockOcrUpdateMissingPriorValues[holding.id] || {
+    name:holding.name,
+    wrapper:holding.wrapper,
+    kind:"",
+    value:""
+  };
+}
+
+function stockOcrUpdateSetMissingPriorValue(
+  holdingId,field,value
+) {
+  if (!["name","wrapper","kind","value"].includes(field)) return;
+
+  const holding = stockOcrUpdateGetMissingPriorHoldings().find(
+    item => item.id === holdingId
+  );
+  if (!holding) return;
+
+  const current = stockOcrUpdateGetMissingPriorValues(holding);
+  current[field] = value;
+  stockOcrUpdateMissingPriorValues[holdingId] = current;
+  stockOcrUpdateMissingPriorError = "";
+}
+
+function stockOcrUpdateAddMissingPriorHolding(holdingId) {
+  const account = stockOcrUpdateGetAccount();
+  const holding = stockOcrUpdateGetMissingPriorHoldings().find(
+    item => item.id === holdingId
+  );
+
+  if (!account || !holding) {
+    stockOcrUpdateMissingPriorError =
+      "今回の保有として追加できる過去商品が見つかりません。";
+    render();
+    return;
+  }
+
+  const entered = stockOcrUpdateGetMissingPriorValues(holding);
+  const values = {
+    name:typeof entered.name === "string"
+      ? entered.name.trim()
+      : "",
+    wrapper:entered.wrapper,
+    kind:entered.kind,
+    value:toNumberOrNull(entered.value)
+  };
+
+  if (!values.name ||
+      !HOLDING_WRAPPERS.includes(values.wrapper) ||
+      !HOLDING_KINDS.includes(values.kind) ||
+      values.value === null) {
+    stockOcrUpdateMissingPriorError =
+      "商品名・wrapper・種別・評価額をすべて確認・入力してください。";
+    render();
+    return;
+  }
+
+  const card = stockOcrCreateMissingPriorHoldingCardStateStock(
+    holding,
+    values
+  );
+
+  if (!card) {
+    stockOcrUpdateMissingPriorError =
+      "入力内容を確認してください。";
+    render();
+    return;
+  }
+
+  stockOcrUpdateCards.push(card);
+  delete stockOcrUpdateMissingPriorValues[holdingId];
+  stockOcrUpdateMissingPriorError = "";
+  stockOcrUpdateMarkBatchDuplicates();
+  stockOcrUpdateRefreshComparison();
+  stockOcrUpdateMessage =
+    "過去商品「" + card.name +
+    "」を今回の保有候補に追加しました。評価額は今回入力した値です。";
+  render();
+}
+
 function stockOcrUpdateClear() {
   stockOcrUpdatePasteText = "";
   stockOcrUpdateCards = [];
   stockOcrUpdateComparison = null;
+  stockOcrUpdateMissingPriorValues = {};
+  stockOcrUpdateMissingPriorError = "";
   stockOcrUpdateSnapshotEnabled = true;
   stockOcrUpdateSnapshotValue = "";
   stockOcrUpdateSnapshotManual = false;
