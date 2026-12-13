@@ -1,3 +1,4 @@
+
 "use strict";
 
 function cryptoOcrExtractCodeFromHoldingName(value) {
@@ -68,7 +69,7 @@ function cryptoOcrFindNameCandidates(data,accountId,card,targetDate) {
 
   for (const item of candidates) {
     const candidateName = cryptoOcrNormalizeName(item.name || "");
-    if (!candidateName || candidateName === normalizedName) continue;
+    if (!candidateName) continue;
 
     const distance = cryptoOcrNameDistance(
       normalizedName,
