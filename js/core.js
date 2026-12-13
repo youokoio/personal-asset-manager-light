@@ -2,8 +2,8 @@
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "S22a-v1";
-const SPEC_VERSION = "v1.33";
+const APP_VERSION = "S24b-v1";
+const SPEC_VERSION = "v1.34";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 6;
 
