@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ---------- アプリ状態・起動 ---------- */
@@ -374,7 +373,7 @@ app.addEventListener("click",event => {
     try {
       saveLoanFromForm();
     } catch (error) {
-      showMessage(error.message || "住宅ローンを保存できませんでした。",true);
+      showMessage(error.message || "住宅ローンを登録できませんでした。",true);
       render();
     }
   } else if (action === "loan-snapshot-save") {
@@ -480,6 +479,7 @@ async function runTestsAndRender() {
     "./js/tests-ocr-stock-compare.js",
     "./js/tests-ocr-stock-render.js",
     "./js/tests-ocr-stock-state.js",
+    "./js/tests-ocr-crypto.js",
     "./js/tests-chart-ui.js",
     "./js/tests-cashflow.js",
     "./js/tests-cashflow-card-data.js",
