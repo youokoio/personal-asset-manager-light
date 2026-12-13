@@ -74,6 +74,8 @@ function render() {
     renderLoanScreen();
   } else if (currentTab === "stock-update") {
     renderStockOcrUpdate();
+  } else if (currentTab === "crypto-update") {
+    renderCryptoOcrUpdate();
   }
 }
 
