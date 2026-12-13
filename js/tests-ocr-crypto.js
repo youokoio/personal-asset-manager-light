@@ -750,4 +750,132 @@ function registerCryptoOcrTests(context) {
     assert(snapshot.pnl === null,
       "評価損益が自動計算されています。");
   });
+
+  runTest("S24b状態⑧：選択カードの有効評価額を合計し不完全件数を返す",() => {
+    const result = cryptoOcrCalculateSnapshotTotal([
+      {value:12000},
+      {value:8000},
+      {value:5000,selected:false},
+      {value:7000,batchDuplicate:true},
+      {value:null}
+    ]);
+
+    assert(result.total === 20000,
+      "有効な2商品の評価額合計20,000円が一致しません。");
+    assert(result.includedCount === 2,
+      "合計対象の商品数2件が一致しません。");
+    assert(result.missingValueCount === 1,
+      "評価額未入力の商品1件が検出されていません。");
+    assert(result.excludedCount === 1,
+      "除外済みの商品1件が検出されていません。");
+    assert(result.duplicateCount === 1,
+      "重複商品1件が検出されていません。");
+  });
+
+  runTest("S24b状態⑨：過去取得額を引き継ぎ評価損益を計算",() => {
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      value:10000,
+      costBasis:null,
+      pnl:null
+    };
+    const holding = {
+      id:"prior-cost-basis",
+      asOfDate:"2026-12-01",
+      costBasis:8500
+    };
+
+    const next = cryptoOcrApplyPriorCostBasisState(card,holding);
+
+    assert(next.costBasis === 8500,
+      "過去取得額8,500円が引き継がれていません。");
+    assert(next.pnl === 1500,
+      "評価額10,000円－取得額8,500円＝損益1,500円になっていません。");
+    assert(next.costBasisSource === "prior" &&
+      next.costBasisPriorHoldingId === "prior-cost-basis" &&
+      next.costBasisPriorDate === "2026-12-01",
+      "取得額の引継ぎ元情報が保持されていません。");
+    assert(next.pnlCalculatedFromCostBasis === true,
+      "損益が取得額から計算された状態になっていません。");
+    assert(card.costBasis === null && card.pnl === null,
+      "元のカードが変更されています。");
+  });
+
+  runTest("S24b状態⑩：既存損益は自動計算値で上書きしない",() => {
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      value:10000,
+      costBasis:null,
+      pnl:1200
+    };
+    const next = cryptoOcrApplyPriorCostBasisState(card,{
+      id:"prior-cost-basis-existing-pnl",
+      asOfDate:"2026-12-01",
+      costBasis:8500
+    });
+
+    assert(next.costBasis === 8500,
+      "過去取得額8,500円が引き継がれていません。");
+    assert(next.pnl === 1200,
+      "既存の損益が自動計算値で上書きされています。");
+    assert(next.pnlCalculatedFromCostBasis === false,
+      "既存損益が保持された状態になっていません。");
+  });
+
+  runTest("S24b保存⑤：引継ぎ取得額と計算損益を商品別保有に保存",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    assert(account !== undefined,
+      "テスト用暗号資産口座がありません。");
+
+    const values = new Map([
+      [STORAGE_KEY,JSON.stringify(data)]
+    ]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      productName:"AAA（架空コイン）",
+      quantity:1,
+      value:10000,
+      costBasis:8500,
+      pnl:1500,
+      status:"recognized",
+      resolution:"prior"
+    };
+
+    saveCryptoOcrImport(
+      account.id,
+      "2026-12-12",
+      [card],
+      {
+        storage,
+        saveHoldings:true,
+        requireResolution:true,
+        recordedAt:"2026-12-12T10:00:00.000Z",
+        idFactory:() => "fictional-crypto-cost-basis"
+      }
+    );
+
+    const saved = JSON.parse(values.get(STORAGE_KEY));
+    const holding = saved.holdings.find(item =>
+      item.id === "fictional-crypto-cost-basis"
+    );
+
+    assert(holding !== undefined,
+      "取得額を引き継いだ商品別保有が保存されていません。");
+    assert(holding.costBasis === 8500,
+      "取得額8,500円が保存されていません。");
+    assert(holding.pnl === 1500,
+      "計算損益1,500円が保存されていません。");
+  });
 }
