@@ -19,6 +19,7 @@ app.addEventListener("input",event => {
     cryptoOcrUpdatePasteText = target.value;
   } else if (target.id === "crypto-ocr-snapshot-value") {
     cryptoOcrUpdateSnapshotValue = target.value;
+    cryptoOcrUpdateSnapshotManuallyEdited = true;
   } else if (target.id === "crypto-ocr-effective-principal") {
     cryptoOcrUpdateEffectivePrincipal = target.value;
   }
@@ -37,6 +38,7 @@ app.addEventListener("change",event => {
     cryptoOcrUpdateMissingPriorError = "";
     cryptoOcrUpdateSnapshotEnabled = true;
     cryptoOcrUpdateSnapshotValue = "";
+    cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
     cryptoOcrUpdateMessage = "";
     cryptoOcrUpdateError = "";
@@ -64,6 +66,7 @@ app.addEventListener("change",event => {
     });
 
     cryptoOcrUpdateSnapshotValue = "";
+    cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
     cryptoOcrUpdateMissingPriorValues = {};
     cryptoOcrUpdateMissingPriorError = "";
