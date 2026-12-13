@@ -13,6 +13,7 @@ let cryptoOcrUpdateMissingPriorValues = {};
 let cryptoOcrUpdateMissingPriorError = "";
 let cryptoOcrUpdateSnapshotEnabled = true;
 let cryptoOcrUpdateSnapshotValue = "";
+let cryptoOcrUpdateSnapshotManuallyEdited = false;
 let cryptoOcrUpdateEffectivePrincipal = "";
 let cryptoOcrUpdateMessage = "";
 let cryptoOcrUpdateError = "";
@@ -31,6 +32,7 @@ function openCryptoOcrUpdate(accountId = null) {
   cryptoOcrUpdateMissingPriorError = "";
   cryptoOcrUpdateSnapshotEnabled = true;
   cryptoOcrUpdateSnapshotValue = "";
+  cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
   cryptoOcrUpdateMessage = "";
   cryptoOcrUpdateError = "";
@@ -115,6 +117,32 @@ function cryptoOcrUpdateMarkBatchDuplicates() {
   }
 }
 
+function cryptoOcrUpdateRefreshSnapshotTotal() {
+  const summary = cryptoOcrCalculateSnapshotTotal(cryptoOcrUpdateCards);
+  if (!cryptoOcrUpdateSnapshotManuallyEdited) {
+    cryptoOcrUpdateSnapshotValue = summary.total === null
+      ? ""
+      : String(summary.total);
+  }
+  return summary;
+}
+
+function cryptoOcrUpdateClearPriorCostBasis(card) {
+  if (!card || card.costBasisSource !== "prior") return card;
+  card.costBasis = null;
+  if (card.pnlCalculatedFromCostBasis === true) card.pnl = null;
+  delete card.costBasisSource;
+  delete card.costBasisPriorHoldingId;
+  delete card.costBasisPriorDate;
+  delete card.pnlCalculatedFromCostBasis;
+  delete card.costBasisCarryForwardConfirmed;
+  delete card.costBasisCarryForwardDeclined;
+  delete card.costBasisQuantityChanged;
+  delete card.costBasisQuantityPrior;
+  delete card.costBasisQuantityCurrent;
+  return card;
+}
+
 function cryptoOcrUpdateRefreshComparison() {
   const account = cryptoOcrUpdateGetAccount();
 
@@ -122,6 +150,7 @@ function cryptoOcrUpdateRefreshComparison() {
       !isValidFxDateForStorage(cryptoOcrUpdateTargetDate) ||
       cryptoOcrUpdateCards.length === 0) {
     cryptoOcrUpdateComparison = null;
+    cryptoOcrUpdateRefreshSnapshotTotal();
     return null;
   }
 
@@ -158,11 +187,17 @@ function cryptoOcrUpdateRefreshComparison() {
         (exactMatch ? "exact" : null),
       resolvedPriorHoldingId:previous.resolvedPriorHoldingId ||
         (exactMatch ? card.previousHolding.id : null),
+      previousHolding:previous.resolution === "prior" &&
+        previous.previousHolding &&
+        previous.resolvedPriorHoldingId === previous.previousHolding.id
+          ? previous.previousHolding
+          : card.previousHolding,
       priorSelectionOriginal:previous.priorSelectionOriginal
     };
   });
 
   cryptoOcrUpdateComparison = result;
+  cryptoOcrUpdateRefreshSnapshotTotal();
   return result;
 }
 
@@ -188,6 +223,7 @@ function cryptoOcrUpdateParse() {
   cryptoOcrUpdateMissingPriorValues = {};
   cryptoOcrUpdateMissingPriorError = "";
   cryptoOcrUpdateSnapshotValue = "";
+  cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
 
   try {
@@ -261,9 +297,51 @@ function cryptoOcrUpdateApplyCardEdit(index,field,value) {
   }
 
   if (field === "productName") {
+    cryptoOcrUpdateClearPriorCostBasis(card);
     card.resolution = null;
     card.resolvedPriorHoldingId = null;
     delete card.priorSelectionOriginal;
+  }
+
+  if (field === "value" && card.pnlCalculatedFromCostBasis === true) {
+    card.pnl = cryptoOcrCalculatePnlFromCostBasis(
+      card.value,
+      card.costBasis
+    );
+  }
+  if (field === "quantity" && card.costBasisSource === "prior" &&
+      card.previousHolding &&
+      typeof card.previousHolding.quantity === "number" &&
+      Number.isFinite(card.previousHolding.quantity) &&
+      card.quantity !== card.previousHolding.quantity) {
+    const keepCostBasis = window.confirm(
+      "数量が前回の記録と異なります。引き継いだ取得額をこのまま使用しますか？\n前回数量：" +
+      card.previousHolding.quantity + "\n今回数量：" + card.quantity
+    );
+    card.costBasisQuantityChanged = true;
+    card.costBasisQuantityPrior = card.previousHolding.quantity;
+    card.costBasisQuantityCurrent = card.quantity;
+    if (!keepCostBasis) {
+      cryptoOcrUpdateClearPriorCostBasis(card);
+      card.costBasisQuantityChanged = true;
+      card.costBasisQuantityPrior = card.previousHolding.quantity;
+      card.costBasisQuantityCurrent = card.quantity;
+    }
+  }
+  if (field === "costBasis") {
+    const wasCalculated = card.pnlCalculatedFromCostBasis === true;
+    const enteredCostBasis = card.costBasis;
+    cryptoOcrUpdateClearPriorCostBasis(card);
+    card.costBasis = enteredCostBasis;
+    if (wasCalculated) {
+      card.pnl = cryptoOcrCalculatePnlFromCostBasis(
+        card.value,
+        card.costBasis
+      );
+    }
+  }
+  if (field === "pnl") {
+    delete card.pnlCalculatedFromCostBasis;
   }
 
   card.manualConfirmed = false;
@@ -327,7 +405,7 @@ function cryptoOcrUpdateSelectPriorHolding(index,holdingId) {
     };
   }
 
-  const next = cryptoOcrSelectPriorHoldingState(
+  let next = cryptoOcrSelectPriorHoldingState(
     card,
     holding,
     "prior"
@@ -336,6 +414,41 @@ function cryptoOcrUpdateSelectPriorHolding(index,holdingId) {
     cryptoOcrUpdateError = "過去商品を選択できませんでした。";
     render();
     return;
+  }
+
+  if (next.costBasis === null || next.costBasis === undefined) {
+    const priorCostBasis = holding.costBasis;
+    const validPriorCostBasis = typeof priorCostBasis === "number" &&
+      Number.isFinite(priorCostBasis) && priorCostBasis >= 0;
+    if (validPriorCostBasis) {
+      const quantityChanged = typeof card.quantity === "number" &&
+        Number.isFinite(card.quantity) &&
+        typeof holding.quantity === "number" &&
+        Number.isFinite(holding.quantity) &&
+        card.quantity !== holding.quantity;
+      const quantityNote = quantityChanged
+        ? "\n数量が前回と異なります（前回：" + holding.quantity +
+          "／今回：" + card.quantity + "）。数量差を確認したうえで引き継いでください。"
+        : "";
+      const confirmed = window.confirm(
+        "過去の取得額を引き継ぎますか？\n記録日：" +
+        (holding.asOfDate || "不明") +
+        "\n取得額：" + formatYen(priorCostBasis) +
+        quantityNote +
+        "\n引き継ぐ場合は「OK」を選択してください。"
+      );
+      next.costBasisQuantityChanged = quantityChanged;
+      next.costBasisQuantityPrior = holding.quantity === undefined
+        ? null : holding.quantity;
+      next.costBasisQuantityCurrent = card.quantity === undefined
+        ? null : card.quantity;
+      if (confirmed) {
+        next = cryptoOcrApplyPriorCostBasisState(next,holding) || next;
+        next.costBasisCarryForwardConfirmed = true;
+      } else {
+        next.costBasisCarryForwardDeclined = true;
+      }
+    }
   }
 
   cryptoOcrUpdateCards[index] = next;
@@ -352,6 +465,7 @@ function cryptoOcrUpdateSetNew(index) {
       card.excludedByUser === true) return;
 
   const restored = {...card};
+  cryptoOcrUpdateClearPriorCostBasis(restored);
   if (card.priorSelectionOriginal) {
     restored.productName = card.priorSelectionOriginal.productName;
     restored.code = card.priorSelectionOriginal.code;
@@ -473,6 +587,7 @@ function cryptoOcrUpdateClear() {
   cryptoOcrUpdateMissingPriorError = "";
   cryptoOcrUpdateSnapshotEnabled = true;
   cryptoOcrUpdateSnapshotValue = "";
+  cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
   cryptoOcrUpdateMessage = "";
   cryptoOcrUpdateError = "";
@@ -562,6 +677,7 @@ function cryptoOcrUpdateSave() {
     cryptoOcrUpdateMissingPriorValues = {};
     cryptoOcrUpdateSnapshotEnabled = true;
     cryptoOcrUpdateSnapshotValue = "";
+    cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
     cryptoOcrUpdateError = "";
   } catch (error) {
