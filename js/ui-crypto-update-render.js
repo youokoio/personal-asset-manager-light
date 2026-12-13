@@ -219,6 +219,49 @@ function cryptoOcrUpdateRenderCard(card,index) {
     {numeric:true}
   ));
 
+  if (card.costBasisSource === "prior" &&
+      card.costBasisCarryForwardConfirmed === true) {
+    section.appendChild(el(
+      "div",
+      "success",
+      "取得額を過去記録から引き継ぎました。記録日：" +
+        (card.costBasisPriorDate || "不明") +
+        "／引継額：" + formatYen(card.costBasis)
+    ));
+
+    if (card.costBasisQuantityChanged === true) {
+      section.appendChild(el(
+        "div",
+        "help",
+        "前回数量：" +
+          (card.costBasisQuantityPrior === null ||
+           card.costBasisQuantityPrior === undefined
+            ? "未記録"
+            : String(card.costBasisQuantityPrior)) +
+          "／今回数量：" +
+          (card.costBasisQuantityCurrent === null ||
+           card.costBasisQuantityCurrent === undefined
+            ? "未記録"
+            : String(card.costBasisQuantityCurrent)) +
+          "。数量が異なるため、引継額が今回の保有数量に対応するか確認してください。"
+      ));
+    }
+  } else if (card.costBasisCarryForwardDeclined === true) {
+    section.appendChild(el(
+      "div",
+      "help",
+      "過去記録の取得額は引き継いでいません。必要な場合は取得額を入力してください。"
+    ));
+  }
+
+  if (card.pnlCalculatedFromCostBasis === true) {
+    section.appendChild(el(
+      "div",
+      "metric-sub",
+      "評価損益は「評価額 − 取得額」で計算しています。"
+    ));
+  }
+
   section.appendChild(el(
     "div",
     "metric-sub",
