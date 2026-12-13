@@ -1,6 +1,6 @@
 "use strict";
 
-/* ---------- S24a 暗号資産OCRテスト ---------- */
+/* ---------- S24a・S24b 暗号資産OCRテスト ---------- */
 
 function cryptoOcrMakeHoldingTest(
   id,accountId,name,asOfDate,value,quantity = null
@@ -350,5 +350,404 @@ function registerCryptoOcrTests(context) {
       "比較処理で既存holdingsまたは口座データが変更されています。");
     assert(JSON.stringify(cards) === beforeCards,
       "比較処理でOCRカードが変更されています。");
+  });
+
+  runTest("S24b状態①：未確定カードは商品別保存不可",() => {
+    const cards = [
+      {
+        ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+        status:"unconfirmed",
+        resolution:null
+      }
+    ];
+
+    const state = cryptoOcrGetHoldingsSaveState(cards);
+
+    assert(!state.canSaveHoldings,
+      "未確定カードが商品別保存可能になっています。");
+    assert(state.unresolvedCards.length === 1,
+      "未確定カードが正しく抽出されていません。");
+  });
+
+  runTest("S24b状態②：確定済みカードは商品別保存可能",() => {
+    const cards = [
+      {
+        ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+        resolution:"new"
+      }
+    ];
+
+    const state = cryptoOcrGetHoldingsSaveState(cards);
+
+    assert(state.canSaveHoldings,
+      "確定済みカードが商品別保存可能になっていません。");
+    assert(state.unresolvedCards.length === 0,
+      "確定済みカードが未確定として扱われています。");
+  });
+
+  runTest("S24b状態③：除外カードは未確定でも保存対象外",() => {
+    const cards = [
+      {
+        ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+        status:"unconfirmed",
+        selected:false,
+        excludedByUser:true
+      }
+    ];
+
+    const state = cryptoOcrGetHoldingsSaveState(cards);
+
+    assert(state.selectedCards.length === 0,
+      "除外カードが保存対象に残っています。");
+    assert(state.unresolvedCards.length === 0,
+      "除外カードが未確定カードとして残っています。");
+    assert(!state.canSaveHoldings,
+      "保存対象がないのに商品別保存可能になっています。");
+  });
+
+  runTest("S24b状態④：同一口座の過去商品だけを候補にする",() => {
+    const data = cryptoOcrMakeDataTest([
+      cryptoOcrMakeHoldingTest(
+        "latest",
+        "crypto-account-a",
+        "AAA（架空コイン）",
+        "2026-12-01",
+        9000
+      ),
+      cryptoOcrMakeHoldingTest(
+        "older",
+        "crypto-account-a",
+        "AAA（架空コイン）",
+        "2026-11-01",
+        8000
+      ),
+      cryptoOcrMakeHoldingTest(
+        "other-account",
+        "crypto-account-b",
+        "BBB（別口座コイン）",
+        "2026-12-02",
+        7000
+      )
+    ]);
+
+    data.holdings.push({
+      ...cryptoOcrMakeHoldingTest(
+        "same-date",
+        "crypto-account-a",
+        "CCC（同日コイン）",
+        "2026-12-12",
+        6000
+      )
+    });
+
+    const options = cryptoOcrGetPriorHoldingOptions(
+      data,
+      "crypto-account-a",
+      "2026-12-12",
+      [],
+      -1
+    );
+
+    assert(options.length === 1,
+      "別口座・同日・古い重複履歴が候補に含まれています。");
+    assert(options[0].id === "latest",
+      "同一商品の最新履歴が候補になっていません。");
+  });
+
+  runTest("S24b状態⑤：他カードで選択済みの過去商品を使用中にする",() => {
+    const data = cryptoOcrMakeDataTest([
+      cryptoOcrMakeHoldingTest(
+        "used-holding",
+        "crypto-account-a",
+        "AAA（架空コイン）",
+        "2026-12-01",
+        9000
+      )
+    ]);
+    const cards = [
+      {resolvedPriorHoldingId:"used-holding",selected:true}
+    ];
+
+    const options = cryptoOcrGetPriorHoldingOptions(
+      data,
+      "crypto-account-a",
+      "2026-12-12",
+      cards,
+      -1
+    );
+
+    assert(options.length === 1,
+      "過去商品候補が取得できていません。");
+    assert(options[0].used === true,
+      "他カードで選択済みの商品が使用中になっていません。");
+  });
+
+  runTest("S24b状態⑥：未照合の過去商品を抽出する",() => {
+    const data = cryptoOcrMakeDataTest([
+      cryptoOcrMakeHoldingTest(
+        "missing-a",
+        "crypto-account-a",
+        "AAA（架空コイン）",
+        "2026-12-01",
+        9000
+      ),
+      cryptoOcrMakeHoldingTest(
+        "matched-b",
+        "crypto-account-a",
+        "BBB（別の架空コイン）",
+        "2026-12-01",
+        8000
+      )
+    ]);
+    const cards = [
+      {
+        ...cryptoOcrMakeCardTest("BBB","別の架空コイン"),
+        resolvedPriorHoldingId:"matched-b"
+      }
+    ];
+
+    const missing = cryptoOcrGetMissingPriorHoldings(
+      data,
+      "crypto-account-a",
+      "2026-12-12",
+      cards
+    );
+
+    assert(missing.length === 1,
+      "未照合の商品だけが抽出されていません。");
+    assert(missing[0].id === "missing-a",
+      "未照合の商品IDが一致しません。");
+  });
+
+  runTest("S24b状態⑦：今回の保有として追加するカードの値を保持",() => {
+    const holding = cryptoOcrMakeHoldingTest(
+      "missing-card",
+      "crypto-account-a",
+      "AAA（架空コイン）",
+      "2026-12-01",
+      9000
+    );
+    const card = cryptoOcrCreateMissingPriorHoldingCard(
+      holding,
+      {
+        name:"AAA（架空コイン）",
+        wrapper:"なし",
+        kind:"暗号資産",
+        value:12345
+      }
+    );
+
+    assert(card !== null,
+      "今回の保有カードを作成できません。");
+    assert(card.value === 12345,
+      "今回入力した評価額が保持されていません。");
+    assert(card.quantity === null &&
+      card.costBasis === null &&
+      card.pnl === null,
+      "未表示項目がnullになっていません。");
+    assert(card.resolution === "prior",
+      "過去商品としての確認状態が設定されていません。");
+  });
+
+  runTest("S24b保存①：確定済み商品を保存し数量精度とnullを保持",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    assert(account !== undefined,
+      "テスト用暗号資産口座がありません。");
+
+    const values = new Map([
+      [STORAGE_KEY,JSON.stringify(data)]
+    ]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      productName:"AAA（架空コイン）",
+      quantity:0.02446,
+      value:12000,
+      costBasis:null,
+      pnl:null,
+      status:"recognized",
+      resolution:"new"
+    };
+
+    const result = saveCryptoOcrImport(
+      account.id,
+      "2026-12-12",
+      [card],
+      {
+        storage,
+        saveHoldings:true,
+        requireResolution:true,
+        recordedAt:"2026-12-12T10:00:00.000Z",
+        idFactory:() => "fictional-crypto-holding"
+      }
+    );
+
+    const saved = JSON.parse(values.get(STORAGE_KEY));
+    const holding = saved.holdings.find(item =>
+      item.id === "fictional-crypto-holding"
+    );
+
+    assert(result.addedHoldings === 1,
+      "商品別保有が1件保存されていません。");
+    assert(holding !== undefined,
+      "保存した商品別保有が見つかりません。");
+    assert(holding.quantity === 0.02446,
+      "数量の小数精度が保持されていません。");
+    assert(holding.costBasis === null && holding.pnl === null,
+      "未表示項目がnullで保存されていません。");
+    assert(holding.value === 12000,
+      "評価額が一致しません。");
+  });
+
+  runTest("S24b保存②：未確定カードの商品別保存を拒否",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    const raw = JSON.stringify(data);
+    const values = new Map([[STORAGE_KEY,raw]]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      status:"unconfirmed",
+      resolution:null
+    };
+
+    let failed = false;
+    try {
+      saveCryptoOcrImport(
+        account.id,
+        "2026-12-12",
+        [card],
+        {
+          storage,
+          saveHoldings:true,
+          requireResolution:true
+        }
+      );
+    } catch (error) {
+      failed = true;
+    }
+
+    assert(failed,
+      "未確定カードの商品別保存が拒否されていません。");
+    assert(values.get(STORAGE_KEY) === raw,
+      "保存拒否時に本体データが変更されています。");
+  });
+
+  runTest("S24b保存③：商品別合計とsnapshot評価額の不一致を拒否",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    const raw = JSON.stringify(data);
+    const values = new Map([[STORAGE_KEY,raw]]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      status:"recognized",
+      resolution:"new",
+      value:12000
+    };
+
+    let failed = false;
+    try {
+      saveCryptoOcrImport(
+        account.id,
+        "2026-12-12",
+        [card],
+        {
+          storage,
+          saveHoldings:true,
+          addAccountSnapshot:true,
+          value:12001,
+          effectivePrincipal:9000,
+          requireResolution:true
+        }
+      );
+    } catch (error) {
+      failed = true;
+    }
+
+    assert(failed,
+      "商品別合計とsnapshot評価額の不一致が拒否されていません。");
+    assert(values.get(STORAGE_KEY) === raw,
+      "不一致による保存拒否時に本体データが変更されています。");
+  });
+
+  runTest("S24b保存④：snapshot-only保存で実効元本の入力値を保持",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    const values = new Map([
+      [STORAGE_KEY,JSON.stringify(data)]
+    ]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const result = saveCryptoOcrImport(
+      account.id,
+      "2026-12-12",
+      [],
+      {
+        storage,
+        saveHoldings:false,
+        addAccountSnapshot:true,
+        value:25000,
+        effectivePrincipal:18000,
+        recordedAt:"2026-12-12T10:00:00.000Z",
+        idFactory:() => "fictional-crypto-snapshot"
+      }
+    );
+
+    const saved = JSON.parse(values.get(STORAGE_KEY));
+    const snapshot = saved.snapshots.find(item =>
+      item.id === "fictional-crypto-snapshot"
+    );
+
+    assert(result.addedSnapshot,
+      "snapshot-only保存が完了していません。");
+    assert(result.addedHoldings === 0,
+      "snapshot-only保存で商品別保有が追加されています。");
+    assert(snapshot.value === 25000,
+      "口座全体の評価額が一致しません。");
+    assert(snapshot.effectivePrincipal === 18000,
+      "入力した実効元本がそのまま保存されていません。");
+    assert(snapshot.pnl === null,
+      "評価損益が自動計算されています。");
   });
 }
