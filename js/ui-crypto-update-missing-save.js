@@ -1,0 +1,170 @@
+"use strict";
+
+/* ---------- S24b 暗号資産OCR：未確認商品・保存欄 ---------- */
+
+function cryptoOcrUpdateRenderMissingPriorHoldings() {
+  const holdings = cryptoOcrUpdateGetMissingPriorHoldings();
+  if (!Array.isArray(holdings) || holdings.length === 0) return;
+
+  const section = el("section","card");
+  section.appendChild(el("h3","","今回のOCRで未確認"));
+  section.appendChild(el(
+    "div",
+    "help",
+    "過去の保有商品が今回のOCRにありません。保有終了とは扱いません。現在も保有している場合のみ、今回の評価額を入力して追加してください。"
+  ));
+
+  for (const holding of holdings) {
+    const item = el("div","field");
+    item.appendChild(el(
+      "div",
+      "metric-sub",
+      holding.name + " ・最終記録 " + holding.asOfDate
+    ));
+
+    const values =
+      cryptoOcrUpdateGetMissingPriorValues(holding);
+
+    const nameField = el("div","field");
+    const nameId =
+      "crypto-ocr-missing-" + holding.id + "-name";
+    const nameLabel = el("label","","銘柄名");
+    nameLabel.htmlFor = nameId;
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.id = nameId;
+    nameInput.autocomplete = "off";
+    nameInput.value = values.name || "";
+    nameInput.dataset.cryptoOcrMissingId = holding.id;
+    nameInput.dataset.cryptoOcrMissingField = "name";
+
+    nameField.append(nameLabel,nameInput);
+    item.appendChild(nameField);
+
+    const valueField = el("div","field");
+    const valueId =
+      "crypto-ocr-missing-" + holding.id + "-value";
+    const valueLabel = el("label","","今回の評価額（円）");
+    valueLabel.htmlFor = valueId;
+
+    const valueInput = document.createElement("input");
+    valueInput.type = "text";
+    valueInput.id = valueId;
+    valueInput.inputMode = "decimal";
+    valueInput.autocomplete = "off";
+    valueInput.value =
+      values.value === null || values.value === undefined
+        ? ""
+        : String(values.value);
+    valueInput.dataset.cryptoOcrMissingId = holding.id;
+    valueInput.dataset.cryptoOcrMissingField = "value";
+
+    valueField.append(valueLabel,valueInput);
+    item.appendChild(valueField);
+
+    item.appendChild(el(
+      "div",
+      "help",
+      "商品区分は「なし／暗号資産」として追加します。数量・取得額・評価損益は未入力のままです。"
+    ));
+
+    const addButton = makeButton(
+      "今回の保有商品として追加",
+      "crypto-ocr-missing-add",
+      "secondary"
+    );
+    addButton.dataset.holdingId = holding.id;
+    item.appendChild(addButton);
+
+    section.appendChild(item);
+  }
+
+  if (cryptoOcrUpdateMissingPriorError) {
+    section.appendChild(el(
+      "div",
+      "error",
+      cryptoOcrUpdateMissingPriorError
+    ));
+  }
+
+  app.appendChild(section);
+}
+
+function cryptoOcrUpdateRenderSnapshotSave() {
+  const section = el("section","card");
+  section.appendChild(el("h3","","口座全体の履歴"));
+
+  const snapshotLabel = el(
+    "label",
+    "",
+    "口座全体の履歴も追加する"
+  );
+  const snapshotCheckbox = document.createElement("input");
+  snapshotCheckbox.type = "checkbox";
+  snapshotCheckbox.id = "crypto-ocr-snapshot-enabled";
+  snapshotCheckbox.checked = cryptoOcrUpdateSnapshotEnabled;
+  snapshotLabel.appendChild(snapshotCheckbox);
+  section.appendChild(snapshotLabel);
+
+  const saveState =
+    cryptoOcrGetHoldingsSaveState(cryptoOcrUpdateCards);
+
+  if (saveState.unresolvedCards.length > 0) {
+    section.appendChild(el(
+      "div",
+      "help",
+      "未確定の商品カードが残っています。商品別保有は保存されません。口座全体の履歴だけを追加することもできます。"
+    ));
+  }
+
+  const snapshotValueField = makeField(
+    "口座全体の評価額（円）",
+    "cryptoOcrSnapshotValue",
+    cryptoOcrUpdateSnapshotValue,
+    {type:"text",inputmode:"decimal"}
+  );
+  const snapshotValueInput =
+    snapshotValueField.querySelector("input");
+  snapshotValueInput.id = "crypto-ocr-snapshot-value";
+  snapshotValueInput.inputMode = "decimal";
+  section.appendChild(snapshotValueField);
+
+  const principalField = makeField(
+    "実効元本（円・任意）",
+    "cryptoOcrEffectivePrincipal",
+    cryptoOcrUpdateEffectivePrincipal,
+    {type:"text",inputmode:"decimal"}
+  );
+  const principalInput = principalField.querySelector("input");
+  principalInput.id = "crypto-ocr-effective-principal";
+  principalInput.inputMode = "decimal";
+  section.appendChild(principalField);
+
+  section.appendChild(el(
+    "div",
+    "help",
+    "実効元本は画面で入力した値だけを保存します。未入力の場合は未入力として扱います。"
+  ));
+
+  app.appendChild(section);
+
+  const selectedCount = saveState.canSaveHoldings
+    ? saveState.selectedCards.length
+    : 0;
+  const snapshotValue = toNumberOrNull(
+    cryptoOcrUpdateSnapshotValue
+  );
+
+  const saveButton = makeButton(
+    "保存（商品別 " + selectedCount + "件）",
+    "crypto-ocr-save"
+  );
+  saveButton.disabled =
+    (cryptoOcrUpdateSnapshotEnabled &&
+      (snapshotValue === null || snapshotValue < 0)) ||
+    (selectedCount === 0 &&
+      !cryptoOcrUpdateSnapshotEnabled);
+
+  app.appendChild(saveButton);
+}
