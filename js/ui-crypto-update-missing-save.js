@@ -109,6 +109,40 @@ function cryptoOcrUpdateRenderSnapshotSave() {
 
   const saveState =
     cryptoOcrGetHoldingsSaveState(cryptoOcrUpdateCards);
+  const snapshotSummary =
+    cryptoOcrCalculateSnapshotTotal(cryptoOcrUpdateCards);
+  const snapshotTotalMayBeIncomplete =
+    snapshotSummary.total === null ||
+    snapshotSummary.missingValueCount > 0 ||
+    snapshotSummary.excludedCount > 0 ||
+    snapshotSummary.duplicateCount > 0 ||
+    saveState.unresolvedCards.length > 0;
+
+  if (snapshotTotalMayBeIncomplete) {
+    const reasons = [];
+    if (snapshotSummary.total === null) {
+      reasons.push("合計できる評価額がありません");
+    }
+    if (snapshotSummary.missingValueCount > 0) {
+      reasons.push("評価額未入力 " + snapshotSummary.missingValueCount + "件");
+    }
+    if (snapshotSummary.excludedCount > 0) {
+      reasons.push("除外 " + snapshotSummary.excludedCount + "件");
+    }
+    if (snapshotSummary.duplicateCount > 0) {
+      reasons.push("重複 " + snapshotSummary.duplicateCount + "件");
+    }
+    if (saveState.unresolvedCards.length > 0) {
+      reasons.push("未確定 " + saveState.unresolvedCards.length + "件");
+    }
+    section.appendChild(el(
+      "div",
+      "help",
+      "商品カードの評価額合計は不完全な可能性があります（" +
+        reasons.join("、") +
+        "）。口座全体の評価額を確認し、必要に応じて修正してください。"
+    ));
+  }
 
   if (saveState.unresolvedCards.length > 0) {
     section.appendChild(el(
