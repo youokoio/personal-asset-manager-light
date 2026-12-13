@@ -221,6 +221,21 @@ function renderHoldingsImportForm(account) {
     card.appendChild(ocrButton);
   }
 
+  if (account.category === "crypto") {
+    const cryptoOcrButton = makeButton(
+      "暗号資産の月次更新（OCR）",
+      "crypto-ocr-open",
+      "secondary"
+    );
+    cryptoOcrButton.addEventListener("click",event => {
+      event.preventDefault();
+      openCryptoOcrUpdate(account.id);
+      render();
+      window.scrollTo(0,0);
+    });
+    card.appendChild(cryptoOcrButton);
+  }
+
   card.appendChild(el("h3","","商品別保有の一括取込"));
 
   card.appendChild(el(
