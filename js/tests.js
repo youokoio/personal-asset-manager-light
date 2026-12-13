@@ -117,6 +117,7 @@ function runAllTests() {
   registerOcrTests(context);
   registerStockOcrTests(context);
   registerStockOcrComparisonTests(context);
+  registerCryptoOcrTests(context);
   registerStockOcrRenderTests(context);
   registerStockOcrStateTests(context);
   registerBulkOcrRenderTests(context);
