@@ -35,6 +35,84 @@ function cryptoOcrGetHoldingsSaveState(cards) {
   };
 }
 
+function cryptoOcrCalculateSnapshotTotal(cards) {
+  const cardList = Array.isArray(cards) ? cards : [];
+  const selectedCards = cardList.filter(card =>
+    card && card.selected !== false &&
+    card.excludedByUser !== true
+  );
+  const duplicateCards = selectedCards.filter(card =>
+    card.duplicate === true || card.batchDuplicate === true
+  );
+  const validCards = selectedCards.filter(card =>
+    card.duplicate !== true &&
+    card.batchDuplicate !== true &&
+    typeof card.value === "number" &&
+    Number.isFinite(card.value) &&
+    card.value >= 0
+  );
+  const missingValueCards = selectedCards.filter(card =>
+    card.duplicate !== true &&
+    card.batchDuplicate !== true &&
+    (typeof card.value !== "number" ||
+     !Number.isFinite(card.value) ||
+     card.value < 0)
+  );
+
+  return {
+    total:validCards.length > 0
+      ? validCards.reduce((sum,card) => sum + card.value,0)
+      : null,
+    includedCount:validCards.length,
+    missingValueCount:missingValueCards.length,
+    excludedCount:cardList.length - selectedCards.length,
+    duplicateCount:duplicateCards.length
+  };
+}
+
+function cryptoOcrCalculatePnlFromCostBasis(value,costBasis) {
+  if (typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      typeof costBasis !== "number" ||
+      !Number.isFinite(costBasis) ||
+      costBasis < 0) {
+    return null;
+  }
+
+  return value - costBasis;
+}
+
+function cryptoOcrApplyPriorCostBasisState(card,holding) {
+  if (!card || !holding ||
+      typeof holding.id !== "string" ||
+      typeof holding.costBasis !== "number" ||
+      !Number.isFinite(holding.costBasis) ||
+      holding.costBasis < 0) {
+    return null;
+  }
+
+  const next = {
+    ...card,
+    costBasis:holding.costBasis,
+    costBasisSource:"prior",
+    costBasisPriorHoldingId:holding.id,
+    costBasisPriorDate:holding.asOfDate || null
+  };
+
+  if (card.pnl === null || card.pnl === undefined) {
+    next.pnl = cryptoOcrCalculatePnlFromCostBasis(
+      card.value,
+      holding.costBasis
+    );
+    next.pnlCalculatedFromCostBasis = true;
+  } else {
+    next.pnlCalculatedFromCostBasis = false;
+  }
+
+  return next;
+}
+
 function cryptoOcrGetPriorHoldingOptions(
   data,accountId,targetDate,cards = [],currentIndex = -1
 ) {
@@ -78,6 +156,10 @@ function cryptoOcrGetPriorHoldingOptions(
       name:item.name,
       wrapper:item.wrapper,
       asOfDate:item.asOfDate,
+      quantity:item.quantity === undefined ? null : item.quantity,
+      costBasis:item.costBasis === undefined ? null : item.costBasis,
+      pnl:item.pnl === undefined ? null : item.pnl,
+      recordedAt:item.recordedAt || null,
       used:usedIds.has(item.id)
     }));
 }
@@ -88,7 +170,8 @@ function cryptoOcrSelectPriorHoldingState(card,holding,resolution) {
       typeof holding.name !== "string" || !holding.name.trim()) {
     return null;
   }
-  return {
+
+  const next = {
     ...card,
     productName:holding.name,
     wrapper:"なし",
@@ -101,9 +184,24 @@ function cryptoOcrSelectPriorHoldingState(card,holding,resolution) {
       ? [] : ["評価額（円）を確認してください。"],
     resolution,
     resolvedPriorHoldingId:holding.id,
+    previousHolding:holding,
     excludedByUser:false,
     selected:true
   };
+
+  if (next.costBasisSource === "prior" &&
+      next.costBasisPriorHoldingId !== holding.id) {
+    next.costBasis = null;
+    if (next.pnlCalculatedFromCostBasis === true) {
+      next.pnl = null;
+    }
+    delete next.costBasisSource;
+    delete next.costBasisPriorHoldingId;
+    delete next.costBasisPriorDate;
+    delete next.pnlCalculatedFromCostBasis;
+  }
+
+  return next;
 }
 
 function cryptoOcrGetMissingPriorHoldings(
