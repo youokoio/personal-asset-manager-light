@@ -127,6 +127,7 @@ function runAllTests() {
   registerSaleCheckRenderTests(context);
   registerCashflowCardTests(context);
   registerHistoryEditS20Tests(context);
+  registerStorageDiagnosticsTests(context);
 
   return results;
 }
@@ -153,7 +154,7 @@ function registerBulkSwapTests(context) {
     assert(rows[0].status === "planned",
       "FXの累計スワップ数値が取込予定になっていません。");
     assert(rows[0].swapTotal === 12345,
-      "FXの累計スワップ数値が12345として解析されていません。");
+      "FX累計スワップ数値が12345として解析されていません。");
 
     const rawBefore = JSON.stringify(data);
     const storageMap = new Map([[STORAGE_KEY,rawBefore]]);
@@ -320,6 +321,146 @@ function registerBulkSwapTests(context) {
       "10列のTSVが行単位のエラーになっていません。");
     assert(rows[0].reasons.includes("列が9列を超えています。"),
       "10列目が余分な列として検出されていません。");
+  });
+}
+
+function registerStorageDiagnosticsTests(context) {
+  const {assert,runTest} = context;
+
+  runTest("D1：容量診断の文字数・UTF-8バイト数",() => {
+    const result = calculateLocalStorageDiagnostics([
+      {key:"pam2",value:"日本😀"},
+      {key:"pam2_pre_crypto_ocr",value:""},
+      {key:"memo",value:"abc"},
+      {key:"pam2_pre_old",value:"あ"},
+      {key:"large",value:"x".repeat(10000)}
+    ]);
+
+    assert(result.total.keyCount === 5,
+      "全キー数が5件になっていません。");
+    assert(result.total.characterCount === 10008,
+      "全体の文字数が10008になっていません。");
+    assert(result.total.utf8ByteCount === 10016,
+      "全体のUTF-8バイト数が10016になっていません。");
+
+    assert(result.application.keyCount === 3,
+      "アプリ関連キー数が3件になっていません。");
+    assert(result.application.characterCount === 5,
+      "アプリ関連キーの文字数が5になっていません。");
+    assert(result.application.utf8ByteCount === 13,
+      "アプリ関連キーのUTF-8バイト数が13になっていません。");
+  });
+
+  runTest("D1：容量診断の並び順と暗号資産OCRバックアップ検出",() => {
+    const result = calculateLocalStorageDiagnostics([
+      {key:"pam2",value:"日本😀"},
+      {key:"pam2_pre_crypto_ocr",value:""},
+      {key:"memo",value:"abc"},
+      {key:"pam2_pre_old",value:"あ"},
+      {key:"large",value:"x".repeat(10000)}
+    ]);
+
+    assert(result.items[0].key === "large",
+      "最大サイズのキーが先頭になっていません。");
+    assert(result.items[1].key === "pam2",
+      "2番目のキーがpam2になっていません。");
+    assert(result.items[result.items.length - 1].key ===
+      "pam2_pre_crypto_ocr",
+      "空の暗号資産OCRバックアップが末尾になっていません。");
+    assert(result.hasCryptoOcrBackup === true,
+      "暗号資産OCRバックアップキーが検出されていません。");
+  });
+
+  runTest("D1：容量診断で元データを変更しない",() => {
+    const entries = [
+      {key:"pam2",value:"日本😀"},
+      {key:"memo",value:"abc"}
+    ];
+    const before = JSON.stringify(entries);
+
+    calculateLocalStorageDiagnostics(entries);
+
+    assert(JSON.stringify(entries) === before,
+      "容量診断によって入力データが変更されています。");
+  });
+
+  runTest("D1：localStorage読み取り診断は読み取り専用",() => {
+    const storageMap = new Map([
+      ["pam2","仮"],
+      ["pam2_pre_crypto_ocr","😀"]
+    ]);
+    const before = JSON.stringify(Array.from(storageMap.entries()));
+
+    const fakeStorage = {
+      get length() {
+        return storageMap.size;
+      },
+      key(index) {
+        return Array.from(storageMap.keys())[index] ?? null;
+      },
+      getItem(key) {
+        return storageMap.has(key) ? storageMap.get(key) : null;
+      }
+    };
+
+    const result = readLocalStorageDiagnostics(fakeStorage);
+
+    assert(result.total.keyCount === 2,
+      "読み取り対象のキー数が2件になっていません。");
+    assert(result.total.characterCount === 3,
+      "読み取り対象の文字数が3になっていません。");
+    assert(result.total.utf8ByteCount === 7,
+      "読み取り対象のUTF-8バイト数が7になっていません。");
+    assert(result.hasCryptoOcrBackup === true,
+      "暗号資産OCRバックアップキーが検出されていません。");
+    assert(JSON.stringify(Array.from(storageMap.entries())) === before,
+      "読み取り診断によって保存データが変更されています。");
+  });
+
+  runTest("D1：診断中にキーが読み取れない場合はエラー",() => {
+    const fakeStorage = {
+      length:1,
+      key() {
+        return null;
+      },
+      getItem() {
+        return null;
+      }
+    };
+
+    let thrown = false;
+
+    try {
+      readLocalStorageDiagnostics(fakeStorage);
+    } catch (error) {
+      thrown = true;
+    }
+
+    assert(thrown,
+      "キーが読み取れない場合にエラーになっていません。");
+  });
+
+  runTest("D1：診断中に値が読み取れない場合はエラー",() => {
+    const fakeStorage = {
+      length:1,
+      key() {
+        return "pam2";
+      },
+      getItem() {
+        return null;
+      }
+    };
+
+    let thrown = false;
+
+    try {
+      readLocalStorageDiagnostics(fakeStorage);
+    } catch (error) {
+      thrown = true;
+    }
+
+    assert(thrown,
+      "値が読み取れない場合にエラーになっていません。");
   });
 }
 
