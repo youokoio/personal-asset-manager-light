@@ -339,6 +339,8 @@ app.addEventListener("click",event => {
     render();
   } else if (action === "run-self-diagnosis") {
     runSelfDiagnosisAndRender();
+  } else if (action === "run-storage-diagnosis") {
+    runStorageCapacityDiagnosisAndRender();
   } else if (action === "run-tests") {
     runTestsAndRender();
   } else if (action === "preview-fx-mapping") {
@@ -517,13 +519,3 @@ async function runTestsAndRender() {
 }
 
 /* ---------- PWA ---------- */
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load",() => {
-    navigator.serviceWorker.register("./sw.js").catch(error => {
-      console.error("Service Worker registration failed:",error);
-    });
-  });
-}
-
-render();
