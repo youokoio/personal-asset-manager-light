@@ -6,6 +6,8 @@ let dataDiagnosisResults = null;
 let dataTestResults = null;
 let dataTestLoading = false;
 let fxMappingPreview = null;
+let storageCapacityDiagnosis = null;
+let storageCapacityDiagnosisError = "";
 
 function runStockTrackingSelfDiagnosis(data) {
   const errors = collectStockTrackingValidationErrors(data);
@@ -355,6 +357,17 @@ function getTemporaryBackupKeys() {
   return keys.sort();
 }
 
+function runStorageCapacityDiagnosisAndRender() {
+  try {
+    storageCapacityDiagnosis = readLocalStorageDiagnostics(localStorage);
+    storageCapacityDiagnosisError = "";
+  } catch (error) {
+    storageCapacityDiagnosis = null;
+    storageCapacityDiagnosisError = "localStorageを読み取れませんでした。";
+  }
+  render();
+}
+
 /*
  * JSONバックアップの準備
  * 旧版データはv6まで順番に移行してから検証する。
@@ -536,6 +549,76 @@ function renderDataManagement() {
     appendDataCheckResults(diagnosisCard,dataDiagnosisResults.items);
   }
   app.appendChild(diagnosisCard);
+
+  const storageCard = el("section","card");
+  storageCard.appendChild(el("h3","","localStorage容量診断"));
+  storageCard.appendChild(el("p","help",
+    "localStorageのキー名と保存値を読み取り、文字数とUTF-8換算バイト数を集計します。保存値そのものは表示しません。"
+  ));
+  storageCard.appendChild(makeButton(
+    "容量診断を実行",
+    "run-storage-diagnosis",
+    "secondary"
+  ));
+
+  if (storageCapacityDiagnosisError) {
+    storageCard.appendChild(el("p","error",storageCapacityDiagnosisError));
+  }
+
+  if (storageCapacityDiagnosis) {
+    const total = storageCapacityDiagnosis.total;
+    const application = storageCapacityDiagnosis.application;
+
+    storageCard.appendChild(el("h4","","全キーの合計"));
+    storageCard.appendChild(el("p","metric-sub",
+      "キー数：" + total.keyCount.toLocaleString("ja-JP") + "件"
+    ));
+    storageCard.appendChild(el("p","metric-sub",
+      "文字数：" + total.characterCount.toLocaleString("ja-JP") + "文字"
+    ));
+    storageCard.appendChild(el("p","metric-sub",
+      "UTF-8換算：" + total.utf8ByteCount.toLocaleString("ja-JP") + "バイト"
+    ));
+
+    storageCard.appendChild(el("h4","","アプリ関連キーの小計"));
+    storageCard.appendChild(el("p","metric-sub",
+      "対象：pam2 と pam2_pre_ で始まるキー"
+    ));
+    storageCard.appendChild(el("p","metric-sub",
+      "キー数：" + application.keyCount.toLocaleString("ja-JP") + "件"
+    ));
+    storageCard.appendChild(el("p","metric-sub",
+      "文字数：" + application.characterCount.toLocaleString("ja-JP") + "文字"
+    ));
+    storageCard.appendChild(el("p","metric-sub",
+      "UTF-8換算：" + application.utf8ByteCount.toLocaleString("ja-JP") + "バイト"
+    ));
+
+    storageCard.appendChild(el("h4","","暗号資産OCR一時バックアップ"));
+    storageCard.appendChild(el("p","metric-sub",
+      storageCapacityDiagnosis.hasCryptoOcrBackup
+        ? "pam2_pre_crypto_ocr：存在します"
+        : "pam2_pre_crypto_ocr：存在しません"
+    ));
+
+    storageCard.appendChild(el("h4","","キー別サイズ（大きい順）"));
+    const storageList = el("ul","backup-key-list");
+    for (const item of storageCapacityDiagnosis.items) {
+      storageList.appendChild(el(
+        "li",
+        "",
+        item.key + "｜" +
+          item.characterCount.toLocaleString("ja-JP") + "文字｜" +
+          item.utf8ByteCount.toLocaleString("ja-JP") + "バイト"
+      ));
+    }
+    storageCard.appendChild(storageList);
+  }
+
+  storageCard.appendChild(el("p","help",
+    "UTF-8換算バイト数は保存値の大きさを比較するための目安です。Safariの正確な保存容量上限や、エラーが発生した個別のsetItemを特定するものではありません。"
+  ));
+  app.appendChild(storageCard);
 
   const testsCard = el("section","card");
   testsCard.appendChild(el("h3","","テスト実行"));
