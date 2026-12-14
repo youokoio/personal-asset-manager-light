@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pam2-S24b-v2";
+const CACHE_NAME = "pam2-D1-v1";
 const APP_FILES = [
   "./index.html",
   "./style.css",
@@ -9,6 +9,7 @@ const APP_FILES = [
   "./icon.svg",
   "./js/tests-render-bootstrap.js",
   "./js/core.js",
+  "./js/diag-storage.js",
   "./js/calc-cashflow-core.js",
   "./js/calc-cashflow.js",
   "./js/calc-cashflow-card.js",
@@ -111,6 +112,7 @@ const APP_FILES = [
   "./js/tests-fx-settlement.js",
   "./js/tests-fx-settlement-simulation.js",
   "./js/tests-fx-swap-allocation.js",
+  "./js/tests-fx-swap-estimate.js",
   "./js/tests-fx-swap-estimate.js",
   "./js/tests-fx-position-batch.js",
   "./js/tests-loan.js",
