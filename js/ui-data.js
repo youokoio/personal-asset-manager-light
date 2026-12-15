@@ -327,7 +327,11 @@ function executeFxDataMappingAndRender() {
       throw new Error("保存データを確認できないため、読み替えを中止しました。");
     }
 
-    localStorage.setItem("pam2_pre_fxmap",currentRaw);
+    try {
+      localStorage.setItem("pam2_pre_fxmap",currentRaw);
+    } catch (error) {
+      throw normalizeStorageSaveError(error,"backup");
+    }
 
     const nextData = applyFxDataMapping(appData,currentTargets);
     saveData(nextData);
@@ -705,7 +709,11 @@ function importBackupFile(file) {
 
       const currentRaw = localStorage.getItem(STORAGE_KEY);
       if (currentRaw !== null) {
-        localStorage.setItem("pam2_pre_import",currentRaw);
+        try {
+          localStorage.setItem("pam2_pre_import",currentRaw);
+        } catch (error) {
+          throw normalizeStorageSaveError(error,"backup");
+        }
       }
 
       saveData(imported);
