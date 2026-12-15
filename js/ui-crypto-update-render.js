@@ -219,6 +219,34 @@ function cryptoOcrUpdateRenderCard(card,index) {
     {numeric:true}
   ));
 
+  const suggestions = cryptoOcrGetCalculationSuggestions(card);
+
+  if (suggestions.pnl !== null) {
+    section.appendChild(el(
+      "div",
+      "help",
+      "評価損益の計算候補（評価額 − 取得額）： " +
+        formatYen(suggestions.pnl)
+    ));
+
+    const applyPnlButton = makeButton(
+      "計算した評価損益を採用",
+      "crypto-ocr-apply-calculated-pnl",
+      "secondary"
+    );
+    applyPnlButton.dataset.index = String(index);
+    section.appendChild(applyPnlButton);
+  }
+
+  if (suggestions.unitPrice !== null) {
+    section.appendChild(el(
+      "div",
+      "metric-sub",
+      "参考単価（評価額 ÷ 数量）： " +
+        String(suggestions.unitPrice) + "円"
+    ));
+  }
+
   if (card.costBasisSource === "prior" &&
       card.costBasisCarryForwardConfirmed === true) {
     section.appendChild(el(
