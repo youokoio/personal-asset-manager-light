@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ---------- S20a 口座別履歴編集の計算・検証・保存 ---------- */
@@ -529,7 +528,11 @@ function saveAccountHistoryEditsS20(data,accountId,changes,storage,now) {
       throw new Error("現在の保存データを取得できません。");
     }
 
-    storage.setItem("pam2_pre_histedit",currentRaw);
+    try {
+      storage.setItem("pam2_pre_histedit",currentRaw);
+    } catch (error) {
+      throw normalizeStorageSaveError(error,"backup");
+    }
 
     const updatedData = applyAccountHistoryEditsS20(
       data,
@@ -539,7 +542,12 @@ function saveAccountHistoryEditsS20(data,accountId,changes,storage,now) {
     );
 
     validateData(updatedData);
-    storage.setItem("pam2",JSON.stringify(updatedData));
+
+    try {
+      storage.setItem("pam2",JSON.stringify(updatedData));
+    } catch (error) {
+      throw normalizeStorageSaveError(error,"main");
+    }
 
     return {
       ok:true,
