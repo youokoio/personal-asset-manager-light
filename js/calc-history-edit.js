@@ -420,7 +420,11 @@ function saveHistoryEditsS11a(data,changes,storage,now,selectedAccountId) {
       throw new Error("現在の保存データを取得できません。");
     }
 
-    storage.setItem("pam2_pre_histedit",currentRaw);
+    try {
+      storage.setItem("pam2_pre_histedit",currentRaw);
+    } catch (error) {
+      throw normalizeStorageSaveError(error,"backup");
+    }
 
     const updatedData = applyHistoryEditsS11a(
       data,
@@ -430,7 +434,11 @@ function saveHistoryEditsS11a(data,changes,storage,now,selectedAccountId) {
 
     validateData(updatedData);
 
-    storage.setItem("pam2",JSON.stringify(updatedData));
+    try {
+      storage.setItem("pam2",JSON.stringify(updatedData));
+    } catch (error) {
+      throw normalizeStorageSaveError(error,"main");
+    }
 
     return {
       ok:true,
