@@ -1,6 +1,6 @@
 "use strict";
 
-/* ---------- S24a・S24b 暗号資産OCRテスト ---------- */
+/* ---------- S24a・S24b・S24c 暗号資産OCRテスト ---------- */
 
 function cryptoOcrMakeHoldingTest(
   id,accountId,name,asOfDate,value,quantity = null
@@ -772,7 +772,7 @@ function registerCryptoOcrTests(context) {
       "重複商品1件が検出されていません。");
   });
 
-  runTest("S24b状態⑨：過去取得額を引き継ぎ評価損益を計算",() => {
+  runTest("S24c状態⑨：過去取得額の引継ぎは損益を自動反映しない",() => {
     const card = {
       ...cryptoOcrMakeCardTest("AAA","架空コイン"),
       value:10000,
@@ -786,22 +786,25 @@ function registerCryptoOcrTests(context) {
     };
 
     const next = cryptoOcrApplyPriorCostBasisState(card,holding);
+    const suggestions = cryptoOcrGetCalculationSuggestions(next);
 
     assert(next.costBasis === 8500,
       "過去取得額8,500円が引き継がれていません。");
-    assert(next.pnl === 1500,
-      "評価額10,000円－取得額8,500円＝損益1,500円になっていません。");
+    assert(next.pnl === null,
+      "過去取得額の引継ぎだけで損益が自動反映されています。");
+    assert(suggestions.pnl === 1500,
+      "評価額10,000円－取得額8,500円＝損益候補1,500円になっていません。");
     assert(next.costBasisSource === "prior" &&
       next.costBasisPriorHoldingId === "prior-cost-basis" &&
       next.costBasisPriorDate === "2026-12-01",
       "取得額の引継ぎ元情報が保持されていません。");
-    assert(next.pnlCalculatedFromCostBasis === true,
-      "損益が取得額から計算された状態になっていません。");
+    assert(next.pnlCalculatedFromCostBasis === false,
+      "未承認の損益が反映済みとして扱われています。");
     assert(card.costBasis === null && card.pnl === null,
       "元のカードが変更されています。");
   });
 
-  runTest("S24b状態⑩：既存損益は自動計算値で上書きしない",() => {
+  runTest("S24c状態⑩：既存損益は計算候補で上書きしない",() => {
     const card = {
       ...cryptoOcrMakeCardTest("AAA","架空コイン"),
       value:10000,
@@ -822,7 +825,7 @@ function registerCryptoOcrTests(context) {
       "既存損益が保持された状態になっていません。");
   });
 
-  runTest("S24b保存⑤：引継ぎ取得額と計算損益を商品別保有に保存",() => {
+  runTest("S24c保存⑤：ユーザーが反映した損益を商品別保有に保存",() => {
     const data = createInitialData();
     const account = data.accounts.find(item =>
       item.type === "crypto" && item.category === "crypto"
@@ -842,16 +845,19 @@ function registerCryptoOcrTests(context) {
       }
     };
 
-    const card = {
+    const cardBase = {
       ...cryptoOcrMakeCardTest("AAA","架空コイン"),
       productName:"AAA（架空コイン）",
       quantity:1,
       value:10000,
       costBasis:8500,
-      pnl:1500,
+      pnl:null,
       status:"recognized",
       resolution:"prior"
     };
+    const card = cryptoOcrApplyCalculatedPnlState(cardBase);
+    assert(card !== null && card.pnl === 1500,
+      "ユーザーが反映した損益1,500円を準備できません。");
 
     saveCryptoOcrImport(
       account.id,
@@ -878,4 +884,68 @@ function registerCryptoOcrTests(context) {
     assert(holding.pnl === 1500,
       "計算損益1,500円が保存されていません。");
   });
+
+  runTest("S24c状態⑪：損益候補は評価額－取得額",() => {
+    const suggestions = cryptoOcrGetCalculationSuggestions({
+      value:181972,
+      costBasis:300000,
+      pnl:null,
+      quantity:0.02446
+    });
+
+    assert(suggestions.pnl === -118028,
+      "181,972円－300,000円＝-118,028円の損益候補になっていません。");
+    assert(suggestions.unitPrice === 181972 / 0.02446,
+      "評価額÷数量の参考単価が一致しません。");
+  });
+
+  runTest("S24c状態⑫：損益入力済みなら計算候補を出さない",() => {
+    const suggestions = cryptoOcrGetCalculationSuggestions({
+      value:10000,
+      costBasis:8500,
+      pnl:1200,
+      quantity:1
+    });
+
+    assert(suggestions.pnl === null,
+      "入力済み損益に対して計算候補が表示されています。");
+  });
+
+  runTest("S24c状態⑬：数量ゼロ・未入力では参考単価を出さない",() => {
+    const zero = cryptoOcrGetCalculationSuggestions({
+      value:10000,
+      costBasis:8500,
+      pnl:null,
+      quantity:0
+    });
+    const missing = cryptoOcrGetCalculationSuggestions({
+      value:10000,
+      costBasis:8500,
+      pnl:null,
+      quantity:null
+    });
+
+    assert(zero.unitPrice === null,
+      "数量ゼロで参考単価が計算されています。");
+    assert(missing.unitPrice === null,
+      "数量未入力で参考単価が計算されています。");
+  });
+
+  runTest("S24c状態⑭：損益候補の反映は明示的な関数呼出し後",() => {
+    const card = {
+      ...cryptoOcrMakeCardTest("AAA","架空コイン"),
+      value:10000,
+      costBasis:8500,
+      pnl:null
+    };
+    const next = cryptoOcrApplyCalculatedPnlState(card);
+
+    assert(card.pnl === null,
+      "元カードの損益が変更されています。");
+    assert(next !== null && next.pnl === 1500,
+      "明示反映後の損益1,500円が一致しません。");
+    assert(next.pnlCalculatedFromCostBasis === true,
+      "取得額を元に計算した損益として記録されていません。");
+  });
+
 }
