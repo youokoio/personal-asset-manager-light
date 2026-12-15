@@ -226,10 +226,18 @@ function saveStockTrackingData(kind,updateData,storage = localStorage) {
 
   const nextData = JSON.parse(currentRaw);
 
-  storage.setItem(backupKey,currentRaw);
+  try {
+    storage.setItem(backupKey,currentRaw);
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"backup");
+  }
   updateData(nextData);
   validateData(nextData);
-  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  try {
+    storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"main");
+  }
 
   return nextData;
 }
@@ -246,10 +254,18 @@ function saveDataWithBackup(backupKey,updateData,storage = localStorage) {
 
   const nextData = JSON.parse(currentRaw);
 
-  storage.setItem(backupKey,currentRaw);
+  try {
+    storage.setItem(backupKey,currentRaw);
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"backup");
+  }
   updateData(nextData);
   validateData(nextData);
-  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  try {
+    storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"main");
+  }
 
   return nextData;
 }
