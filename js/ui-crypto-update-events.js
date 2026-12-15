@@ -70,6 +70,7 @@ app.addEventListener("change",event => {
     cryptoOcrUpdateEffectivePrincipal = "";
     cryptoOcrUpdateMissingPriorValues = {};
     cryptoOcrUpdateMissingPriorError = "";
+
     cryptoOcrUpdateError = "";
 
     cryptoOcrUpdateMarkBatchDuplicates();
@@ -153,6 +154,10 @@ app.addEventListener("click",event => {
     cryptoOcrUpdateExcludeCard(
       Number(button.dataset.index),
       false
+    );
+  } else if (action === "crypto-ocr-apply-calculated-pnl") {
+    cryptoOcrUpdateApplyCalculatedPnl(
+      Number(button.dataset.index)
     );
   } else if (action === "crypto-ocr-save") {
     cryptoOcrUpdateSave();
