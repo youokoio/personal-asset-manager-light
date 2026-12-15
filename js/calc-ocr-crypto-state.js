@@ -83,6 +83,41 @@ function cryptoOcrCalculatePnlFromCostBasis(value,costBasis) {
   return value - costBasis;
 }
 
+function cryptoOcrGetCalculationSuggestions(card) {
+  if (!card || typeof card !== "object") {
+    return {pnl:null,unitPrice:null};
+  }
+
+  const pnl = card.pnl === null || card.pnl === undefined
+    ? cryptoOcrCalculatePnlFromCostBasis(
+        card.value,
+        card.costBasis
+      )
+    : null;
+  const unitPrice =
+    typeof card.value === "number" &&
+    Number.isFinite(card.value) &&
+    card.value >= 0 &&
+    typeof card.quantity === "number" &&
+    Number.isFinite(card.quantity) &&
+    card.quantity > 0
+      ? card.value / card.quantity
+      : null;
+
+  return {pnl,unitPrice};
+}
+
+function cryptoOcrApplyCalculatedPnlState(card) {
+  const suggestions = cryptoOcrGetCalculationSuggestions(card);
+  if (suggestions.pnl === null) return null;
+
+  return {
+    ...card,
+    pnl:suggestions.pnl,
+    pnlCalculatedFromCostBasis:true
+  };
+}
+
 function cryptoOcrApplyPriorCostBasisState(card,holding) {
   if (!card || !holding ||
       typeof holding.id !== "string" ||
@@ -92,25 +127,14 @@ function cryptoOcrApplyPriorCostBasisState(card,holding) {
     return null;
   }
 
-  const next = {
+  return {
     ...card,
     costBasis:holding.costBasis,
     costBasisSource:"prior",
     costBasisPriorHoldingId:holding.id,
-    costBasisPriorDate:holding.asOfDate || null
+    costBasisPriorDate:holding.asOfDate || null,
+    pnlCalculatedFromCostBasis:false
   };
-
-  if (card.pnl === null || card.pnl === undefined) {
-    next.pnl = cryptoOcrCalculatePnlFromCostBasis(
-      card.value,
-      holding.costBasis
-    );
-    next.pnlCalculatedFromCostBasis = true;
-  } else {
-    next.pnlCalculatedFromCostBasis = false;
-  }
-
-  return next;
 }
 
 function cryptoOcrGetPriorHoldingOptions(
