@@ -38,15 +38,22 @@ function cryptoOcrUpdateRenderPriorHoldingSelect(
 ) {
   if (card.duplicate === true ||
       card.batchDuplicate === true ||
-      card.excludedByUser === true ||
-      card.resolution === "exact") {
+      card.excludedByUser === true) {
     return;
   }
+
+  const exactPrior = card.resolution === "exact" &&
+    card.previousHolding &&
+    typeof card.previousHolding.costBasis === "number" &&
+    Number.isFinite(card.previousHolding.costBasis) &&
+    card.previousHolding.costBasis >= 0;
+
+  if (card.resolution === "exact" && !exactPrior) return;
 
   const account = cryptoOcrUpdateGetAccount();
   if (!account) return;
 
-  const options = cryptoOcrGetPriorHoldingOptions(
+  let options = cryptoOcrGetPriorHoldingOptions(
     appData,
     account.id,
     cryptoOcrUpdateTargetDate,
@@ -54,11 +61,21 @@ function cryptoOcrUpdateRenderPriorHoldingSelect(
     index
   );
 
+  if (exactPrior) {
+    options = options.filter(item =>
+      item.id === card.previousHolding.id
+    );
+  }
+
   if (options.length === 0) return;
 
   const wrapper = el("div","field");
   const selectId = "crypto-ocr-" + index + "-prior-holding";
-  const label = el("label","","過去商品との照合");
+  const label = el(
+    "label",
+    "",
+    exactPrior ? "前回の取得額を引用" : "過去商品との照合"
+  );
   label.htmlFor = selectId;
 
   const select = document.createElement("select");
@@ -69,7 +86,9 @@ function cryptoOcrUpdateRenderPriorHoldingSelect(
 
   const blank = document.createElement("option");
   blank.value = "";
-  blank.textContent = "過去商品から選択";
+  blank.textContent = exactPrior
+    ? "前回取得額を確認して選択"
+    : "過去商品から選択";
   select.appendChild(blank);
 
   for (const item of options) {
@@ -77,12 +96,17 @@ function cryptoOcrUpdateRenderPriorHoldingSelect(
     option.value = item.id;
     option.textContent =
       item.name + " ・最終記録 " + item.asOfDate +
+      (typeof item.costBasis === "number"
+        ? " ・取得額 " + formatYen(item.costBasis)
+        : "") +
       (item.used ? " ・他カードで選択中" : "");
     option.disabled = item.used === true;
     select.appendChild(option);
   }
 
-  select.value = card.resolvedPriorHoldingId || "";
+  select.value = exactPrior
+    ? ""
+    : card.resolvedPriorHoldingId || "";
   wrapper.append(label,select);
   section.appendChild(wrapper);
 }
@@ -319,7 +343,7 @@ function cryptoOcrUpdateRenderCard(card,index) {
       "help",
       "類似名称候補：" +
         card.nameCandidates.map(item => item.name).join("、") +
-        "。名称だけでは自動確定しません。"
+        "。名称だけでは自動統合しません。"
     ));
   }
 
