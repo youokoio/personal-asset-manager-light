@@ -128,6 +128,7 @@ function runAllTests() {
   registerCashflowCardTests(context);
   registerHistoryEditS20Tests(context);
   registerStorageDiagnosticsTests(context);
+  registerStorageQuotaTests(context);
 
   return results;
 }
@@ -461,6 +462,85 @@ function registerStorageDiagnosticsTests(context) {
 
     assert(thrown,
       "値が読み取れない場合にエラーになっていません。");
+  });
+}
+
+function registerStorageQuotaTests(context) {
+  const {assert,runTest} = context;
+
+  runTest("S-a：容量エラーの判定",() => {
+    assert(
+      isQuotaExceededError({name:"QuotaExceededError"}),
+      "QuotaExceededErrorが判定されていません。"
+    );
+    assert(
+      isQuotaExceededError({code:22}),
+      "code 22の容量エラーが判定されていません。"
+    );
+    assert(
+      isQuotaExceededError({code:1014}),
+      "code 1014の容量エラーが判定されていません。"
+    );
+    assert(
+      !isQuotaExceededError(new Error("通常の保存エラー")),
+      "通常のエラーが容量エラーとして判定されています。"
+    );
+  });
+
+  runTest("S-a：バックアップ保存時の容量エラー表示",() => {
+    const sourceError = new Error("容量超過");
+    sourceError.name = "QuotaExceededError";
+
+    const normalized = normalizeStorageSaveError(sourceError,"backup");
+
+    assert(
+      normalized.message === STORAGE_QUOTA_EXCEEDED_MESSAGE +
+        "（バックアップ保存時）",
+      "バックアップ保存時の容量エラーメッセージが一致しません。"
+    );
+    assert(
+      normalized.name === "QuotaExceededError",
+      "正規化後のエラー名が保持されていません。"
+    );
+    assert(
+      normalized.storageSaveStage === "backup",
+      "バックアップ保存段階が保持されていません。"
+    );
+  });
+
+  runTest("S-a：本体保存時の容量エラー表示",() => {
+    const sourceError = new Error("容量超過");
+    sourceError.code = 22;
+
+    const normalized = normalizeStorageSaveError(sourceError,"main");
+
+    assert(
+      normalized.message === STORAGE_QUOTA_EXCEEDED_MESSAGE +
+        "（本体保存時）",
+      "本体保存時の容量エラーメッセージが一致しません。"
+    );
+    assert(
+      normalized.code === 22,
+      "正規化後のエラーコードが保持されていません。"
+    );
+    assert(
+      normalized.storageSaveStage === "main",
+      "本体保存段階が保持されていません。"
+    );
+  });
+
+  runTest("S-a：通常エラーは元のエラーを維持",() => {
+    const sourceError = new Error("通常の保存エラー");
+    const normalized = normalizeStorageSaveError(sourceError,"backup");
+
+    assert(
+      normalized === sourceError,
+      "容量エラー以外のエラーが元のオブジェクトのまま返されていません。"
+    );
+    assert(
+      normalized.message === "通常の保存エラー",
+      "通常エラーのメッセージが変更されています。"
+    );
   });
 }
 
