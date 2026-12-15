@@ -1,3 +1,4 @@
+
 "use strict";
 
 function cryptoOcrNormalizeLine(value) {
@@ -30,9 +31,8 @@ function cryptoOcrIsNumericSlot(value) {
   const text = cryptoOcrNormalizeLine(value)
     .replace(/[>›→]$/g, "")
     .trim();
-  return /^(?:[¥￥]\s*)?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\.\.\.|…|⋯)?(?:\s*円)?$/
-    .test(text) ||
-    /^(?:[¥￥]\s*)?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\.\.\.|…|⋯)$/.test(text);
+  return /^(?:[¥￥]\s*)?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\.{2,}|…|⋯)?(?:\s*円)?$/
+    .test(text);
 }
 
 function cryptoOcrHasTrailingArrow(value) {
@@ -68,10 +68,10 @@ function cryptoOcrParseLabeledNumber(value) {
 function cryptoOcrParseNumericValue(value) {
   const source = cryptoOcrNormalizeLine(value);
   if (!source || /USD|USDT|USDC|ドル|\$/.test(source)) return null;
-  if (/\.\.\.|…|⋯/.test(source)) return null;
 
   const normalized = source
     .replace(/[>›→]$/g, "")
+    .replace(/(?:\.{2,}|…|⋯)$/u, "")
     .replace(/[¥￥円,\s]/g, "");
   if (!/^[+-]?\d+(?:\.\d+)?$/.test(normalized)) return null;
 
