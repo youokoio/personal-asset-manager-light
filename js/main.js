@@ -519,3 +519,7 @@ async function runTestsAndRender() {
 }
 
 /* ---------- PWA ---------- */
+
+/* ---------- 初回画面描画 ---------- */
+
+render();
