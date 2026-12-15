@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pam2-S-a-v1";
+const CACHE_NAME = "pam2-S-a-v2";
 const APP_FILES = [
   "./index.html",
   "./style.css",
@@ -180,15 +180,15 @@ self.addEventListener("fetch",event => {
           .then(cache => cache.put(request,responseCopy))
           .then(() => response);
       }
-      return response;
-    }).catch(() => caches.open(CACHE_NAME).then(cache =>
-      cache.match(request).then(cached => {
-        if (cached) return cached;
-        if (request.mode === "navigate") {
-          return cache.match(new URL("./index.html",self.registration.scope).href);
-        }
-        return Response.error();
-      })
-    ))
+      return caches.open(CACHE_NAME).then(cache =>
+        cache.match(request).then(cached => {
+          if (cached) return cached;
+          if (request.mode === "navigate") {
+            return cache.match(new URL("./index.html",self.registration.scope).href);
+          }
+          return Response.error();
+        })
+      );
+    })
   );
 });
