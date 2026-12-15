@@ -303,11 +303,10 @@ function cryptoOcrUpdateApplyCardEdit(index,field,value) {
     delete card.priorSelectionOriginal;
   }
 
-  if (field === "value" && card.pnlCalculatedFromCostBasis === true) {
-    card.pnl = cryptoOcrCalculatePnlFromCostBasis(
-      card.value,
-      card.costBasis
-    );
+  if (["value","costBasis"].includes(field) &&
+      card.pnlCalculatedFromCostBasis === true) {
+    card.pnl = null;
+    delete card.pnlCalculatedFromCostBasis;
   }
   if (field === "quantity" && card.costBasisSource === "prior" &&
       card.previousHolding &&
@@ -334,10 +333,8 @@ function cryptoOcrUpdateApplyCardEdit(index,field,value) {
     cryptoOcrUpdateClearPriorCostBasis(card);
     card.costBasis = enteredCostBasis;
     if (wasCalculated) {
-      card.pnl = cryptoOcrCalculatePnlFromCostBasis(
-        card.value,
-        card.costBasis
-      );
+      card.pnl = null;
+      delete card.pnlCalculatedFromCostBasis;
     }
   }
   if (field === "pnl") {
@@ -455,6 +452,30 @@ function cryptoOcrUpdateSelectPriorHolding(index,holdingId) {
   cryptoOcrUpdateMarkBatchDuplicates();
   cryptoOcrUpdateRefreshComparison();
   cryptoOcrUpdateError = "";
+  render();
+}
+
+function cryptoOcrUpdateApplyCalculatedPnl(index) {
+  const card = cryptoOcrUpdateCards[index];
+  if (!card) return;
+
+  const suggestions = cryptoOcrGetCalculationSuggestions(card);
+  if (suggestions.pnl === null) {
+    cryptoOcrUpdateError = "評価額と取得額がそろっていないため、損益を計算できません。";
+    render();
+    return;
+  }
+
+  const next = cryptoOcrApplyCalculatedPnlState(card);
+  if (!next) {
+    cryptoOcrUpdateError = "損益の計算候補を作成できませんでした。";
+    render();
+    return;
+  }
+
+  cryptoOcrUpdateCards[index] = next;
+  cryptoOcrUpdateError = "";
+  cryptoOcrUpdateMessage = "損益の計算結果を採用しました。保存前に内容を確認してください。";
   render();
 }
 
