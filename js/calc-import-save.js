@@ -19,7 +19,11 @@ function saveBulkImportRows(data,rows,storage,options = {}) {
     throw new Error("現在の保存データを確認できないため、中止しました。");
   }
 
-  storage.setItem("pam2_pre_bulk",currentRaw);
+  try {
+    storage.setItem("pam2_pre_bulk",currentRaw);
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"backup");
+  }
 
   const nextData = JSON.parse(JSON.stringify(data));
   const now = options.recordedAt || new Date().toISOString();
@@ -53,7 +57,12 @@ function saveBulkImportRows(data,rows,storage,options = {}) {
   }
 
   validateData(nextData);
-  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+
+  try {
+    storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"main");
+  }
 
   return {
     data:nextData,
