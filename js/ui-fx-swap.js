@@ -100,7 +100,11 @@ function renderFxSwapRegistrationForm(row) {
       if (storedData === null) {
         throw new Error("保存データが見つからないため、登録を中止しました。");
       }
-      localStorage.setItem("pam2_pre_fxswap",storedData);
+      try {
+        localStorage.setItem("pam2_pre_fxswap",storedData);
+      } catch (error) {
+        throw normalizeStorageSaveError(error,"backup");
+      }
       saveData(nextData);
       appData = nextData;
       showMessage("集計スワップを登録しました。");
