@@ -64,14 +64,14 @@ function registerCryptoOcrTests(context) {
     const text = [
       "BTC",
       "ビットコイン",
-      "7,905,838",
+      "7,439,596",
       "0.02446",
-      "193,376 >",
+      "181,972 >",
       "SOL",
       "ソラナ",
-      "9,657",
-      "2.445579...",
-      "23,616 >"
+      "8,993",
+      "2.452223..",
+      "22,052 >"
     ].join("\n");
 
     const result = parseCryptoOcrText(text);
@@ -84,14 +84,14 @@ function registerCryptoOcrTests(context) {
       "BTCの商品名が指定形式になっていません。");
     assert(result.cards[0].quantity === 0.02446,
       "BTCの数量0.02446が一致しません。");
-    assert(result.cards[0].value === 193376,
-      "BTCの評価額193,376円が一致しません。");
+    assert(result.cards[0].value === 181972,
+      "BTCの評価額181,972円が一致しません。");
     assert(result.cards[1].code === "SOL",
       "SOLの銘柄コードが一致しません。");
-    assert(result.cards[1].quantity === null,
-      "省略表示されたSOL数量がnullになっていません。");
-    assert(result.cards[1].value === 23616,
-      "SOLの評価額23,616円が一致しません。");
+    assert(result.cards[1].quantity === 2.452223,
+      "省略表示されたSOL数量の数字部分2.452223を取得できていません。");
+    assert(result.cards[1].value === 22052,
+      "SOLの評価額22,052円が一致しません。");
   });
 
   runTest("S24aパーサ②：取得額・損益の未表示はnull",() => {
