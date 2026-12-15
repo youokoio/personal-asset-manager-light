@@ -330,7 +330,12 @@ function renderFxPositionManagement(accountId,pair,side) {
     }
 
     try {
-      localStorage.setItem("pam2_pre_fxedit",storedData);
+      try {
+        localStorage.setItem("pam2_pre_fxedit",storedData);
+      } catch (error) {
+        throw normalizeStorageSaveError(error,"backup");
+      }
+
       const nextData = buildFxPositionBatchData(
         appData,accountId,pair,side,
         collected.rows,collected.deletedIds,{
