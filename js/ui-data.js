@@ -620,7 +620,7 @@ function renderDataManagement() {
   }
 
   storageCard.appendChild(el("p","help",
-    "UTF-8換算バイト数は保存値の大きさを比較するための目安です。Safariの正確な保存容量上限や、エラーが発生した個別のsetItemを特定するものではありません。"
+    "UTF-8換算バイト数は保存値の大きさを比較するための目安です。Safariの正確な保存容量上限や、エラーが発生した個別のsetItemを特定するものではありません。この結果は容量の目安であり、どの書き込みで失敗したかを示すものではありません。"
   ));
   app.appendChild(storageCard);
 
