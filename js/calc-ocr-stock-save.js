@@ -224,14 +224,22 @@ function saveStockOcrImportStock(
     };
   }
 
-  storage.setItem("pam2_pre_holdocr",raw);
+  try {
+    storage.setItem("pam2_pre_holdocr",raw);
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"backup");
+  }
 
   nextData.holdings.push(...additions);
   if (snapshot) nextData.snapshots.push(snapshot);
 
   validateData(nextData);
 
-  storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  try {
+    storage.setItem(STORAGE_KEY,JSON.stringify(nextData));
+  } catch (error) {
+    throw normalizeStorageSaveError(error,"main");
+  }
 
   return {
     saved:true,
