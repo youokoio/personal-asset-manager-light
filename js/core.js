@@ -2,8 +2,8 @@
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "S24c-v2";
-const SPEC_VERSION = "v1.34";
+const APP_VERSION = "S-a-v1";
+const SPEC_VERSION = "v1.35";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 6;
 
@@ -191,6 +191,34 @@ function formatSignedYen(value) {
 
 function isFiniteMetricValue(value) {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+const STORAGE_QUOTA_EXCEEDED_MESSAGE =
+  "容量不足のため保存していません。既存のデータは変更されていません。";
+
+function isQuotaExceededError(error) {
+  return Boolean(error && (
+    error.name === "QuotaExceededError" ||
+    error.code === 22 ||
+    error.code === 1014
+  ));
+}
+
+function normalizeStorageSaveError(error,stage) {
+  if (!isQuotaExceededError(error)) return error;
+
+  const stageLabel = stage === "backup"
+    ? "（バックアップ保存時）"
+    : stage === "main"
+      ? "（本体保存時）"
+      : "";
+  const normalized = new Error(
+    STORAGE_QUOTA_EXCEEDED_MESSAGE + stageLabel
+  );
+  normalized.name = error.name || "QuotaExceededError";
+  if (error.code !== undefined) normalized.code = error.code;
+  normalized.storageSaveStage = stage || null;
+  return normalized;
 }
 
 /* ---------- 入力補助の計算 ---------- */
