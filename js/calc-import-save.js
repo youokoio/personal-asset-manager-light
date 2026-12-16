@@ -119,6 +119,7 @@ function saveFxOcrRateUpdates(updates,storage = localStorage,options = {}) {
   }
 
   const now = options.recordedAt || new Date().toISOString();
+  const idFactory = options.idFactory || createId;
 
   for (const update of updates) {
     const account = nextData.accounts.find(item =>
@@ -145,10 +146,12 @@ function saveFxOcrRateUpdates(updates,storage = localStorage,options = {}) {
       existing.updatedAt = now;
     } else {
       nextData.fxRates.push({
+        id:idFactory(),
         accountId:update.accountId,
         pair:update.pair,
         rate:update.rate,
         asOfDate:update.asOfDate,
+        createdAt:now,
         updatedAt:now
       });
     }
