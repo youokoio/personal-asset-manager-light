@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ---------- S24a・S24b・S24c 暗号資産OCRテスト ---------- */
@@ -948,4 +949,5 @@ function registerCryptoOcrTests(context) {
       "取得額を元に計算した損益として記録されていません。");
   });
 
+  registerCryptoOcrSummaryTests(context);
 }
