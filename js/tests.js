@@ -255,6 +255,93 @@ function runAllTests() {
     validateData(stored);
   });
 
+  runTest("C-2b：対象日nullの既存レートを更新しid・createdAtを保持",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item => item.type === "fx");
+
+    assert(account !== undefined,"テスト用FX口座がありません。");
+
+    const existingRate = {
+      id:"c2b-existing-rate",
+      accountId:account.id,
+      pair:"TRY/JPY",
+      rate:null,
+      asOfDate:null,
+      createdAt:"2026-11-01T00:00:00.000Z",
+      updatedAt:"2026-11-01T00:00:00.000Z",
+      memo:"保持確認"
+    };
+
+    data.fxRates = [existingRate];
+
+    const original = JSON.stringify(data);
+    const originalWithoutRates = {...data};
+    delete originalWithoutRates.fxRates;
+
+    const storageMap = new Map([[STORAGE_KEY,original]]);
+    const fakeStorage = {
+      getItem(key) {
+        return storageMap.has(key) ? storageMap.get(key) : null;
+      },
+      setItem(key,value) {
+        storageMap.set(key,String(value));
+      }
+    };
+
+    saveFxOcrRateUpdates([{
+      accountId:account.id,
+      pair:"TRY/JPY",
+      rate:3.1431,
+      asOfDate:"2026-12-10"
+    }],fakeStorage,{
+      recordedAt:"2026-12-16T00:00:00.000Z"
+    });
+
+    const storedRaw = fakeStorage.getItem(STORAGE_KEY);
+    const stored = JSON.parse(storedRaw);
+    const updatedRate = stored.fxRates.find(item =>
+      item.accountId === account.id && item.pair === "TRY/JPY"
+    );
+
+    assert(updatedRate !== undefined,"既存FX評価レートが見つかりません。");
+    assert(updatedRate.id === existingRate.id,
+      "既存レートのidが保持されていません。");
+    assert(updatedRate.createdAt === existingRate.createdAt,
+      "既存レートのcreatedAtが保持されていません。");
+    assert(updatedRate.rate === 3.1431,
+      "既存レートのrateが更新されていません。");
+    assert(updatedRate.asOfDate === "2026-12-10",
+      "既存レートのasOfDateが更新されていません。");
+    assert(updatedRate.updatedAt === "2026-12-16T00:00:00.000Z",
+      "既存レートのupdatedAtが更新されていません。");
+    assert(updatedRate.memo === "保持確認",
+      "既存レートのその他の項目が保持されていません。");
+
+    const expectedRate = {
+      ...existingRate,
+      rate:3.1431,
+      asOfDate:"2026-12-10",
+      updatedAt:"2026-12-16T00:00:00.000Z"
+    };
+
+    assert(
+      JSON.stringify(updatedRate) === JSON.stringify(expectedRate),
+      "既存レートの更新対象外の項目が変更されています。"
+    );
+
+    const storedWithoutRates = {...stored};
+    delete storedWithoutRates.fxRates;
+
+    assert(
+      JSON.stringify(storedWithoutRates) ===
+        JSON.stringify(originalWithoutRates),
+      "fxRates以外の保存データが変更されています。"
+    );
+    assert(fakeStorage.getItem("pam2_pre_bulk") === original,
+      "変更前データのバックアップが保存されていません。");
+    validateData(stored);
+  });
+
   registerFxPositionBatchTests(context);
   registerLoanTests(context);
   registerSnapshotEditTests(context);
