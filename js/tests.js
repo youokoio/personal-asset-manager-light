@@ -89,6 +89,30 @@ function runAllTests() {
     };
   }
 
+  function makeFxOcrRateMockStorage(failKey = null) {
+    let mainRaw = JSON.stringify(createInitialData());
+    const backups = {};
+
+    return {
+      getItem(key) {
+        if (key === STORAGE_KEY) return mainRaw;
+        return Object.prototype.hasOwnProperty.call(backups,key)
+          ? backups[key]
+          : null;
+      },
+      setItem(key,value) {
+        if (key === failKey) {
+          throw new Error("模擬保存失敗");
+        }
+        if (key === STORAGE_KEY) {
+          mainRaw = String(value);
+        } else {
+          backups[key] = String(value);
+        }
+      }
+    };
+  }
+
   const context = {
     assert,
     runTest,
@@ -111,6 +135,126 @@ function runAllTests() {
   registerFxSettlementSimulationTests(context);
   registerFxSwapAllocationTests(context);
   registerFxSwapEstimateTests(context);
+
+  runTest("A-2b：建玉確認前は第2段階へ進めない",() => {
+    const state = createFxOcrRateReviewState();
+
+    assert(state.step === 1,
+      "初期段階が第1段階になっていません。");
+    assert(canProceedFxOcrRateReview(state) === false,
+      "建玉確認前に第2段階へ進める状態です。");
+
+    assert(confirmFxOcrRateReviewPositions(state) === true,
+      "建玉確認を完了できませんでした。");
+    assert(state.step === 2,
+      "確認後に第2段階へ進んでいません。");
+    assert(canProceedFxOcrRateReview(state) === true,
+      "建玉確認後に第2段階へ進める状態になっていません。");
+  });
+
+  runTest("A-2b：バックアップ失敗時は本体を書かない",() => {
+    const storage = makeFxOcrRateMockStorage("pam2_pre_bulk");
+    const original = storage.getItem(STORAGE_KEY);
+    const data = JSON.parse(original);
+    const account = data.accounts.find(item => item.type === "fx");
+
+    assert(account !== undefined,"テスト用FX口座がありません。");
+
+    let thrown = false;
+    try {
+      saveFxOcrRateUpdates([{
+        accountId:account.id,
+        pair:"TRY/JPY",
+        rate:3.1431,
+        asOfDate:"2026-12-10"
+      }],storage);
+    } catch (error) {
+      thrown = true;
+    }
+
+    assert(thrown,"バックアップ失敗が検出されていません。");
+    assert(storage.getItem(STORAGE_KEY) === original,
+      "バックアップ失敗時に本体データが変更されています。");
+    assert(storage.getItem("pam2_pre_bulk") === null,
+      "バックアップ失敗時にバックアップが作成されています。");
+  });
+
+  runTest("A-2b：本体保存失敗時は本体の値を維持",() => {
+    const storage = makeFxOcrRateMockStorage(STORAGE_KEY);
+    const original = storage.getItem(STORAGE_KEY);
+    const data = JSON.parse(original);
+    const account = data.accounts.find(item => item.type === "fx");
+
+    assert(account !== undefined,"テスト用FX口座がありません。");
+
+    let thrown = false;
+    try {
+      saveFxOcrRateUpdates([{
+        accountId:account.id,
+        pair:"TRY/JPY",
+        rate:3.1431,
+        asOfDate:"2026-12-10"
+      }],storage);
+    } catch (error) {
+      thrown = true;
+    }
+
+    assert(thrown,"本体保存失敗が検出されていません。");
+    assert(storage.getItem(STORAGE_KEY) === original,
+      "本体保存失敗時に本体データが変更されています。");
+    assert(storage.getItem("pam2_pre_bulk") === original,
+      "本体保存失敗時に元データのバックアップが残っていません。");
+  });
+
+  runTest("A-2b：正常時はfxRatesだけを反映",() => {
+    const storage = makeFxOcrRateMockStorage();
+    const original = storage.getItem(STORAGE_KEY);
+    const originalData = JSON.parse(original);
+    const account = originalData.accounts.find(item => item.type === "fx");
+
+    assert(account !== undefined,"テスト用FX口座がありません。");
+
+    const saved = saveFxOcrRateUpdates([{
+      accountId:account.id,
+      pair:"TRY/JPY",
+      rate:3.1431,
+      asOfDate:"2026-12-10"
+    }],storage,{
+      recordedAt:"2026-12-16T00:00:00.000Z"
+    });
+
+    const storedRaw = storage.getItem(STORAGE_KEY);
+    const stored = JSON.parse(storedRaw);
+    const backup = storage.getItem("pam2_pre_bulk");
+
+    assert(backup === original,
+      "正常保存時に変更前データがバックアップされていません。");
+
+    const rate = stored.fxRates.find(item =>
+      item.accountId === account.id && item.pair === "TRY/JPY"
+    );
+
+    assert(rate !== undefined,"FX評価レートが保存されていません。");
+    assert(rate.rate === 3.1431,
+      "保存されたレートが3.1431ではありません。");
+    assert(rate.asOfDate === "2026-12-10",
+      "保存された対象日が一致しません。");
+
+    const originalWithoutRates = {...originalData};
+    const storedWithoutRates = {...stored};
+    delete originalWithoutRates.fxRates;
+    delete storedWithoutRates.fxRates;
+
+    assert(
+      JSON.stringify(storedWithoutRates) ===
+        JSON.stringify(originalWithoutRates),
+      "fxRates以外の保存データが変更されています。"
+    );
+    assert(JSON.stringify(saved) === storedRaw,
+      "戻り値と保存データが一致していません。");
+    validateData(stored);
+  });
+
   registerFxPositionBatchTests(context);
   registerLoanTests(context);
   registerSnapshotEditTests(context);
