@@ -185,6 +185,97 @@ function parseOcrBlockFields(lines,blocks,fieldRules) {
       }
     }
 
+    if (reason) {
+      const alternatingLabels = [];
+      const alternatingValues = [];
+      const alternatingMappedEntries = [];
+      const alternatingScannedLines = [];
+      let alternatingReason = null;
+
+      if (entries.length === 0 ||
+          searchable.length !== entries.length * 2) {
+        alternatingReason = "交互形式の項目数または行数が一致しません。";
+      } else {
+        for (let i = 0; i < entries.length; i += 1) {
+          const entry = entries[i];
+          const labelLine = searchable[i * 2];
+          const valueLine = searchable[i * 2 + 1];
+
+          alternatingScannedLines.push(labelLine,valueLine);
+
+          if (!entry || typeof entry.label !== "string" ||
+              normalizeOcrWidth(labelLine.text) !==
+                normalizeOcrWidth(entry.label)) {
+            alternatingReason = "交互形式の項目名が定義順と一致しません。";
+            break;
+          }
+
+          if (!isOcrBlockValueKind(valueLine.text,entry.kind)) {
+            alternatingReason = "交互形式の値の種類が一致しません。";
+            break;
+          }
+
+          if (entry.kind === "amount") {
+            const parsedAmount = normalizeOcrAmount(valueLine.text);
+
+            if (parsedAmount.error ||
+                !Number.isInteger(parsedAmount.value)) {
+              alternatingReason = "交互形式の金額を整数として確認できません。";
+              break;
+            }
+          }
+
+          alternatingLabels.push(labelLine);
+          alternatingValues.push(valueLine);
+
+          if (entry.field === null) continue;
+
+          const fieldName = entry.field;
+          const fieldRule = definitions[fieldName];
+
+          if (!fieldRule ||
+              fieldRule.layout !== "block" ||
+              fieldRule.blockId !== blockId ||
+              !normalizeOcrWordList(fieldRule.labels).some(label =>
+                normalizeOcrWidth(label) ===
+                  normalizeOcrWidth(entry.label)
+              )) {
+            alternatingReason = "ブロック項目と共通項目の定義が一致しません。";
+            break;
+          }
+
+          alternatingMappedEntries.push({
+            entry,
+            fieldName,
+            fieldRule,
+            labelLine,
+            valueLine
+          });
+        }
+      }
+
+      if (!alternatingReason &&
+          (alternatingLabels.length !== entries.length ||
+           alternatingValues.length !== entries.length)) {
+        alternatingReason = "交互形式の項目数と値の数が一致しません。";
+      }
+
+      if (!alternatingReason &&
+          alternatingMappedEntries.length !==
+            entries.filter(entry => entry && entry.field !== null).length) {
+        alternatingReason = "交互形式の対応項目を確定できませんでした。";
+      }
+
+      if (!alternatingReason) {
+        labelLines = alternatingLabels;
+        valueLines = alternatingValues;
+        headingLines = [];
+        scannedLines = alternatingScannedLines;
+        mappedEntries = alternatingMappedEntries;
+        reason = null;
+      }
+    }
+
     const uniqueCandidateLines = [];
     const seenLineNumbers = new Set();
 
