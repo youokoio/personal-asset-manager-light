@@ -2,7 +2,7 @@
 
 /* ---------- 定数・初期データ ---------- */
 
-const APP_VERSION = "A-2b-v1";
+const APP_VERSION = "A-2b-v2";
 const SPEC_VERSION = "v1.36";
 const STORAGE_KEY = "pam2";
 const SCHEMA_VERSION = 6;
@@ -376,7 +376,7 @@ function findContributionMonthOverlaps(contributions) {
         ? first.fromMonth
         : second.fromMonth;
       const overlapTo = first.toMonth < second.toMonth
-        ? first.toMonth
+        ? first.toDate
         : second.toMonth;
 
       if (overlapFrom <= overlapTo) {
