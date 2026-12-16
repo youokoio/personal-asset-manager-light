@@ -268,7 +268,8 @@ function canSaveFxOcrRate(fxRates,accountId,pair,targetDate) {
     };
   }
 
-  if (existingRate && !isValidFxOcrRateDate(existingRate.asOfDate)) {
+  if (existingRate && existingRate.asOfDate !== null &&
+      !isValidFxOcrRateDate(existingRate.asOfDate)) {
     return {
       canSave:false,
       reason:"既存の評価レートの対象日を確認できません。",
