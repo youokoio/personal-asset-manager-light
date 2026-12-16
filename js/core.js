@@ -376,7 +376,7 @@ function findContributionMonthOverlaps(contributions) {
         ? first.fromMonth
         : second.fromMonth;
       const overlapTo = first.toMonth < second.toMonth
-        ? first.toDate
+        ? first.toMonth
         : second.toMonth;
 
       if (overlapFrom <= overlapTo) {
