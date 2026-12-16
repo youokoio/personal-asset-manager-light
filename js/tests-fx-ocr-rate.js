@@ -171,7 +171,31 @@ function registerFxOcrRateTests(context) {
     assert(!analysis.canCalculate && analysis.reasons.some(item => item.code === "quantity_overflow"),"安全整数を超える数量合計を拒否する必要があります。");
   });
 
-  runTest("A-2a：既存fxRatesの対象日が新しい場合は保存不可",() => {
+  runTest("C-2b：既存レートの対象日nullは保存可",() => {
+    const existingRate = {
+      id:"existing-null-date",
+      accountId:"ocr-account",
+      pair:"TRY/JPY",
+      rate:null,
+      asOfDate:null,
+      createdAt:"2026-11-01T00:00:00.000Z"
+    };
+    const result = canSaveFxOcrRate(
+      [existingRate],"ocr-account","TRY/JPY","2026-12-10"
+    );
+    assert(result.canSave,"既存対象日がnullなら保存できる必要があります。");
+    assert(result.existingRate === existingRate,"更新対象の既存レコードを返す必要があります。");
+    assert(existingRate.rate === null && existingRate.asOfDate === null,"判定処理で既存レコードを変更してはいけません。");
+  });
+
+  runTest("C-2b：既存レートの対象日が古い場合は保存可",() => {
+    const result = canSaveFxOcrRate([
+      {accountId:"ocr-account",pair:"TRY/JPY",rate:3.2,asOfDate:"2026-12-09"}
+    ],"ocr-account","TRY/JPY","2026-12-10");
+    assert(result.canSave,"既存対象日が古ければ保存できる必要があります。");
+  });
+
+  runTest("A-2a：既存レートの対象日が新しい場合は保存不可",() => {
     const result = canSaveFxOcrRate([
       {accountId:"ocr-account",pair:"TRY/JPY",rate:3.2,asOfDate:"2026-12-11"}
     ],"ocr-account","TRY/JPY","2026-12-10");
