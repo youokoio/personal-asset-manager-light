@@ -22,6 +22,8 @@ app.addEventListener("input",event => {
     cryptoOcrUpdateSnapshotManuallyEdited = true;
   } else if (target.id === "crypto-ocr-effective-principal") {
     cryptoOcrUpdateEffectivePrincipal = target.value;
+  } else if (target.id === "crypto-ocr-snapshot-pnl") {
+    cryptoOcrUpdateSnapshotPnl = target.value;
   }
 });
 
@@ -40,6 +42,7 @@ app.addEventListener("change",event => {
     cryptoOcrUpdateSnapshotValue = "";
     cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
+    cryptoOcrUpdateSnapshotPnl = "";
     cryptoOcrUpdateMessage = "";
     cryptoOcrUpdateError = "";
     render();
@@ -68,6 +71,7 @@ app.addEventListener("change",event => {
     cryptoOcrUpdateSnapshotValue = "";
     cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
+    cryptoOcrUpdateSnapshotPnl = "";
     cryptoOcrUpdateMissingPriorValues = {};
     cryptoOcrUpdateMissingPriorError = "";
 
@@ -75,6 +79,11 @@ app.addEventListener("change",event => {
 
     cryptoOcrUpdateMarkBatchDuplicates();
     cryptoOcrUpdateRefreshComparison();
+    render();
+    return;
+  }
+
+  if (target.id === "crypto-ocr-snapshot-value") {
     render();
     return;
   }
@@ -159,6 +168,10 @@ app.addEventListener("click",event => {
     cryptoOcrUpdateApplyCalculatedPnl(
       Number(button.dataset.index)
     );
+  } else if (action === "crypto-ocr-apply-summary-effective-principal") {
+    cryptoOcrUpdateApplySummaryCandidate("effectivePrincipal");
+  } else if (action === "crypto-ocr-apply-summary-pnl") {
+    cryptoOcrUpdateApplySummaryCandidate("pnl");
   } else if (action === "crypto-ocr-save") {
     cryptoOcrUpdateSave();
   }
