@@ -175,12 +175,117 @@ function cryptoOcrUpdateRenderSnapshotSave() {
   principalInput.inputMode = "decimal";
   section.appendChild(principalField);
 
+  const pnlField = makeField(
+    "評価損益（円・任意）",
+    "cryptoOcrSnapshotPnl",
+    cryptoOcrUpdateSnapshotPnl,
+    {type:"text",inputmode:"decimal"}
+  );
+  const pnlInput = pnlField.querySelector("input");
+  pnlInput.id = "crypto-ocr-snapshot-pnl";
+  pnlInput.inputMode = "decimal";
+  section.appendChild(pnlField);
+
   section.appendChild(el(
     "div",
     "help",
-    "実効元本は画面で入力した値だけを保存します。未入力の場合は未入力として扱います。"
+    "有効元本と評価損益は、候補を採用するか手入力した値だけを保存します。未入力の場合は未入力として扱います。"
   ));
 
+  const candidates = cryptoOcrUpdateGetSummaryCandidates();
+  const candidateSection = el("div","field");
+  candidateSection.appendChild(el(
+    "h3",
+    "",
+    "商品別データからの候補"
+  ));
+
+  if (candidates.valueTotalComplete) {
+    candidateSection.appendChild(el(
+      "div",
+      "metric-sub",
+      "商品別評価額合計：" + formatYen(candidates.valueTotal)
+    ));
+  } else {
+    candidateSection.appendChild(el(
+      "div",
+      "help",
+      "商品別評価額合計は未確定です。評価額の欠損・除外・重複を確認してください。"
+    ));
+  }
+
+  if (candidates.effectivePrincipal !== null) {
+    candidateSection.appendChild(el(
+      "div",
+      "metric-sub",
+      "有効元本候補：" + formatYen(candidates.effectivePrincipal)
+    ));
+    candidateSection.appendChild(makeButton(
+      "有効元本候補を採用",
+      "crypto-ocr-apply-summary-effective-principal",
+      "secondary"
+    ));
+  } else {
+    candidateSection.appendChild(el(
+      "div",
+      "help",
+      "有効元本：算出不能"
+    ));
+    for (const reason of candidates.effectivePrincipalReasons) {
+      candidateSection.appendChild(el("div","help",reason));
+    }
+  }
+
+  if (candidates.pnl !== null) {
+    candidateSection.appendChild(el(
+      "div",
+      "metric-sub",
+      "評価損益候補：" + formatSignedYen(candidates.pnl)
+    ));
+    candidateSection.appendChild(makeButton(
+      "評価損益候補を採用",
+      "crypto-ocr-apply-summary-pnl",
+      "secondary"
+    ));
+  } else {
+    candidateSection.appendChild(el(
+      "div",
+      "help",
+      "評価損益：算出不能"
+    ));
+    for (const reason of candidates.pnlReasons) {
+      candidateSection.appendChild(el("div","help",reason));
+    }
+  }
+
+  if (candidates.pnlCheck) {
+    candidateSection.appendChild(el(
+      candidates.pnlCheck.matches ? "success" : "help",
+      "",
+      "評価額 − 有効元本：" +
+        formatSignedYen(candidates.pnlCheck.expectedPnl) +
+        "／評価損益候補：" +
+        formatSignedYen(candidates.pnlCheck.pnl) +
+        (candidates.pnlCheck.matches
+          ? "（一致）"
+          : "（差額：" +
+            formatSignedYen(candidates.pnlCheck.difference) + "）")
+    ));
+  }
+
+  if (candidates.inputValueCheck) {
+    candidateSection.appendChild(el(
+      candidates.inputValueCheck.matches ? "success" : "help",
+      "",
+      "商品別評価額合計と口座全体の評価額入力値：" +
+        (candidates.inputValueCheck.matches
+          ? "一致"
+          : "差額 " +
+            formatSignedYen(candidates.inputValueCheck.difference))
+    ));
+  }
+
+  section.appendChild(candidateSection);
   app.appendChild(section);
 
   const selectedCount = saveState.canSaveHoldings
