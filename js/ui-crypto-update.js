@@ -15,6 +15,7 @@ let cryptoOcrUpdateSnapshotEnabled = true;
 let cryptoOcrUpdateSnapshotValue = "";
 let cryptoOcrUpdateSnapshotManuallyEdited = false;
 let cryptoOcrUpdateEffectivePrincipal = "";
+let cryptoOcrUpdateSnapshotPnl = "";
 let cryptoOcrUpdateMessage = "";
 let cryptoOcrUpdateError = "";
 
@@ -34,6 +35,7 @@ function openCryptoOcrUpdate(accountId = null) {
   cryptoOcrUpdateSnapshotValue = "";
   cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
+  cryptoOcrUpdateSnapshotPnl = "";
   cryptoOcrUpdateMessage = "";
   cryptoOcrUpdateError = "";
 }
@@ -125,6 +127,42 @@ function cryptoOcrUpdateRefreshSnapshotTotal() {
       : String(summary.total);
   }
   return summary;
+}
+
+function cryptoOcrUpdateGetSummaryCandidates() {
+  const saveState = cryptoOcrGetHoldingsSaveState(
+    cryptoOcrUpdateCards
+  );
+  const hasUnconfirmed = saveState.unresolvedCards.length > 0 ||
+    cryptoOcrUpdateGetMissingPriorHoldings().length > 0;
+
+  return cryptoOcrCalculateAccountSummaryCandidates(
+    cryptoOcrUpdateCards,
+    {
+      hasUnconfirmed,
+      inputValue:toNumberOrNull(cryptoOcrUpdateSnapshotValue)
+    }
+  );
+}
+
+function cryptoOcrUpdateApplySummaryCandidate(field) {
+  const summary = cryptoOcrUpdateGetSummaryCandidates();
+
+  if (field === "effectivePrincipal" &&
+      summary.effectivePrincipal !== null) {
+    cryptoOcrUpdateEffectivePrincipal =
+      String(summary.effectivePrincipal);
+    cryptoOcrUpdateMessage = "有効元本の候補を入力欄に反映しました。保存前に確認してください。";
+    cryptoOcrUpdateError = "";
+  } else if (field === "pnl" && summary.pnl !== null) {
+    cryptoOcrUpdateSnapshotPnl = String(summary.pnl);
+    cryptoOcrUpdateMessage = "評価損益の候補を入力欄に反映しました。保存前に確認してください。";
+    cryptoOcrUpdateError = "";
+  } else {
+    cryptoOcrUpdateError = "候補を算出できないため、入力欄に反映できません。";
+  }
+
+  render();
 }
 
 function cryptoOcrUpdateClearPriorCostBasis(card) {
@@ -225,6 +263,7 @@ function cryptoOcrUpdateParse() {
   cryptoOcrUpdateSnapshotValue = "";
   cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
+  cryptoOcrUpdateSnapshotPnl = "";
 
   try {
     const parsed = parseCryptoOcrText(cryptoOcrUpdatePasteText);
@@ -610,6 +649,7 @@ function cryptoOcrUpdateClear() {
   cryptoOcrUpdateSnapshotValue = "";
   cryptoOcrUpdateSnapshotManuallyEdited = false;
   cryptoOcrUpdateEffectivePrincipal = "";
+  cryptoOcrUpdateSnapshotPnl = "";
   cryptoOcrUpdateMessage = "";
   cryptoOcrUpdateError = "";
   render();
@@ -632,6 +672,9 @@ function cryptoOcrUpdateSave() {
   const effectivePrincipal = cryptoOcrUpdateSnapshotEnabled
     ? toNumberOrNull(cryptoOcrUpdateEffectivePrincipal)
     : null;
+  const pnl = cryptoOcrUpdateSnapshotEnabled
+    ? toNumberOrNull(cryptoOcrUpdateSnapshotPnl)
+    : null;
 
   if (cryptoOcrUpdateSnapshotEnabled &&
       (snapshotValue === null || snapshotValue < 0)) {
@@ -643,6 +686,12 @@ function cryptoOcrUpdateSave() {
       cryptoOcrUpdateEffectivePrincipal !== "" &&
       (effectivePrincipal === null || effectivePrincipal < 0)) {
     cryptoOcrUpdateError = "実効元本の入力値が正しくありません。";
+    render();
+    return;
+  }
+  if (cryptoOcrUpdateSnapshotEnabled &&
+      cryptoOcrUpdateSnapshotPnl !== "" && pnl === null) {
+    cryptoOcrUpdateError = "評価損益の入力値が正しくありません。";
     render();
     return;
   }
@@ -667,6 +716,12 @@ function cryptoOcrUpdateSave() {
     (saveHoldings ? "商品別保有を" + saveState.selectedCards.length + "件追加します。" : "商品別保有は追加しません。") +
     (unresolvedCount > 0 ? " 未確定カード " + unresolvedCount + "件は商品別に保存しません。" : "") +
     (addSnapshot ? "\n口座全体の履歴を1件追加します。評価額：" + formatYen(snapshotValue) : "") +
+    (addSnapshot && effectivePrincipal !== null
+      ? "\n有効元本：" + formatYen(effectivePrincipal)
+      : "") +
+    (addSnapshot && pnl !== null
+      ? "\n評価損益：" + formatSignedYen(pnl)
+      : "") +
     "\n保存しますか？";
 
   if (!window.confirm(message)) return;
@@ -681,7 +736,8 @@ function cryptoOcrUpdateSave() {
         addAccountSnapshot:addSnapshot,
         requireResolution:true,
         value:snapshotValue,
-        effectivePrincipal
+        effectivePrincipal,
+        pnl
       }
     );
 
@@ -700,6 +756,7 @@ function cryptoOcrUpdateSave() {
     cryptoOcrUpdateSnapshotValue = "";
     cryptoOcrUpdateSnapshotManuallyEdited = false;
     cryptoOcrUpdateEffectivePrincipal = "";
+    cryptoOcrUpdateSnapshotPnl = "";
     cryptoOcrUpdateError = "";
   } catch (error) {
     cryptoOcrUpdateError = error.message || "暗号資産OCRの保存に失敗しました。";
