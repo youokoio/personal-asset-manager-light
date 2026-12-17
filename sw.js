@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pam2-A-2b-v2";
+const CACHE_NAME = "pam2-B-2a-v1";
 const APP_FILES = [
   "./index.html",
   "./style.css",
@@ -45,6 +45,7 @@ const APP_FILES = [
   "./js/calc-ocr-crypto-parse.js",
   "./js/calc-ocr-crypto-compare.js",
   "./js/calc-ocr-crypto-state.js",
+  "./js/calc-ocr-crypto-summary.js",
   "./js/calc-ocr-crypto-save.js",
   "./js/calc-history-edit.js",
   "./js/calc-account-history-edit.js",
@@ -127,6 +128,7 @@ const APP_FILES = [
   "./js/tests-ocr-stock-data.js",
   "./js/tests-ocr-stock-render.js",
   "./js/tests-ocr-crypto.js",
+  "./js/tests-ocr-crypto-summary.js",
   "./js/tests-contrib.js",
   "./js/tests-contrib-render.js",
   "./js/tests-salecheck.js",
