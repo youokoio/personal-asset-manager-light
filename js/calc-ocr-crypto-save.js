@@ -136,7 +136,7 @@ function cryptoOcrCreateSnapshotRecord(
     cumulativeInvested:null,
     effectivePrincipal:values.effectivePrincipal === undefined
       ? null : values.effectivePrincipal,
-    pnl:null,
+    pnl:values.pnl === undefined ? null : values.pnl,
     realizedPnlTotal:null,
     realizedPnlDaily:null,
     cash:null,
@@ -158,6 +158,12 @@ function cryptoOcrValidateSnapshotValues(values) {
       values.effectivePrincipal !== null &&
       !cryptoOcrIsValidSaveAmount(values.effectivePrincipal)) {
     throw new Error("実効元本の入力値が正しくありません。");
+  }
+
+  if (values.pnl !== undefined && values.pnl !== null &&
+      (typeof values.pnl !== "number" ||
+       !Number.isFinite(values.pnl))) {
+    throw new Error("評価損益の入力値が正しくありません。");
   }
 }
 
