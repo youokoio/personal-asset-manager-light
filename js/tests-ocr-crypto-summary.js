@@ -178,4 +178,58 @@ function registerCryptoOcrSummaryTests(context) {
     assert(JSON.stringify(cards) === before,
       "候補計算で入力カードが変更されています。");
   });
+
+  runTest("B-2b保存①：snapshotの有効元本と評価損益を保存",() => {
+    const data = createInitialData();
+    const account = data.accounts.find(item =>
+      item.type === "crypto" && item.category === "crypto"
+    );
+    assert(account !== undefined,
+      "テスト用暗号資産口座がありません。");
+
+    const values = new Map([
+      [STORAGE_KEY,JSON.stringify(data)]
+    ]);
+    const storage = {
+      getItem(key) {
+        return values.has(key) ? values.get(key) : null;
+      },
+      setItem(key,value) {
+        values.set(key,String(value));
+      }
+    };
+
+    const result = saveCryptoOcrImport(
+      account.id,
+      "2026-12-12",
+      [],
+      {
+        storage,
+        saveHoldings:false,
+        addAccountSnapshot:true,
+        value:25000,
+        effectivePrincipal:32000,
+        pnl:-7000,
+        recordedAt:"2026-12-12T10:00:00.000Z",
+        idFactory:() => "fictional-crypto-summary-snapshot"
+      }
+    );
+
+    const saved = JSON.parse(values.get(STORAGE_KEY));
+    const snapshot = saved.snapshots.find(item =>
+      item.id === "fictional-crypto-summary-snapshot"
+    );
+
+    assert(result.addedSnapshot,
+      "口座全体のsnapshotが保存されていません。");
+    assert(snapshot !== undefined,
+      "保存したsnapshotが見つかりません。");
+    assert(snapshot.effectivePrincipal === 32000,
+      "有効元本32,000円が保存されていません。");
+    assert(snapshot.pnl === -7000,
+      "評価損益-7,000円が保存されていません。");
+    assert(snapshot.realizedPnlTotal === null,
+      "realizedPnlTotalがnull以外に変更されています。");
+  });
+
 }
