@@ -297,7 +297,7 @@ function registerStockOcrTests(context) {
     );
   });
 
-  runTest("S11b追補C①：iDeCoの金額2件表示",() => {
+  runTest("S11b追補C①：iDeCoの金額2件表示・率は照合対象外",() => {
     const text = [
       "● 外国株式",
       "架空・iDeCoテストファンド",
@@ -324,14 +324,15 @@ function registerStockOcrTests(context) {
       "iDeCoの評価損益17000円が取得できていません。");
     assert(card.costBasis === 183000,
       "iDeCoの取得額183000円が計算されていません。");
-    assert(card.integrity.status === "rate-mismatch",
-      "取得額から計算した率とOCR表示率の不一致が検出されていません。");
-    stockOcrAssertNeedsConfirmationStock(
-      assert,card,"率の不一致があるiDeCoカードが要確認になっていません。"
-    );
+    assert(card.rate === null && card.fields.rate.status === "missing",
+      "iDeCoの率が照合対象として残っています。");
+    assert(card.integrity.status === "ok",
+      "iDeCoの評価額・取得額・評価損益が整合していません。");
+    assert(card.status === "recognized",
+      "率の表示によってiDeCoカードが要確認になっています。");
   });
 
-  runTest("S22a①：iDeCoの外国株式見出し・損益率丸め",() => {
+  runTest("S22a①：iDeCoの外国株式見出し・率表示を照合しない",() => {
     const text = [
       "外国株式",
       "楽天・プラス・S&P 500インデックス・ファンド",
@@ -355,10 +356,12 @@ function registerStockOcrTests(context) {
       "iDeCoの評価損益23804円が取得できていません。");
     assert(card.costBasis === 221988,
       "iDeCoの取得額221988円が計算されていません。");
+    assert(card.rate === null && card.fields.rate.status === "missing",
+      "iDeCoの率が照合対象として残っています。");
     assert(card.integrity.status === "ok",
-      "表示率10.7%と計算率10.7231%が小数1桁丸めで一致していません。");
+      "iDeCoの評価額・取得額・評価損益が整合していません。");
     assert(card.status === "recognized",
-      "iDeCoの商品カードが認識済みになっていません。");
+      "率の表示によってiDeCoカードが要確認になっています。");
   });
 
   runTest("S11b⑬：企業型DCの正常カード分割",() => {
