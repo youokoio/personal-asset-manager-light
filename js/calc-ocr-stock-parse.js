@@ -258,7 +258,7 @@ function stockOcrParseIdecoCardStock(card,format) {
     costBasisValue === null ? null : "value-minus-pnl"
   );
 
-  const rate = stockOcrExtractRateStock(lines);
+  const rate = stockOcrFieldStock(null,"missing");
 
   return stockOcrBuildCardResultStock(
     card,format,name,wrapper,kind,value,pnl,costBasis,quantity,rate,reasons
@@ -444,7 +444,11 @@ function stockOcrBuildCardResultStock(
   );
   if (integrity.status === "mismatch" ||
       integrity.status === "rate-mismatch") {
-    reasons.push("評価額・取得額・評価損益・率の整合が取れません。");
+    reasons.push(
+      integrity.status === "rate-mismatch"
+        ? "評価額・取得額・評価損益・率の整合が取れません。"
+        : "評価額・取得額・評価損益の整合が取れません。"
+    );
   }
 
   return {
